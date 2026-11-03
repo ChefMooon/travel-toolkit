@@ -86,6 +86,8 @@ html, body {
 }
 
 html {
+  /* Keep the scrollbar track reserved when ModalShell sets overflow:hidden, so opening a modal doesn't shift the layout */
+  scrollbar-gutter: stable;
   /* Paper grain: tiny tiled noise over var(--bg); html only, scrolls with page */
   background: url('/grain-light.svg') repeat, var(--bg);
   background-size: 200px 200px, auto;
