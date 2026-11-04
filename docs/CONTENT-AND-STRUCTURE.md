@@ -23,6 +23,12 @@ Write the article body in Markdown.
 
 Every Markdown file in `src/content/blog/` is included in the built app and is public. Keep unpublished drafts outside this directory and off the deployment branch. To publish a post, add the file, run `npm run build`, then deploy with `wrangler deploy`; the post becomes available after deployment.
 
+### Prerendered pages and SEO files
+
+`npm run build` runs `tsc -b`, `vite build`, and then `scripts/prerender.mjs`. The prerender step uses `dist/index.html` as a template and writes one static HTML file per route: `dist/index.html`, one `dist/<tool>.html` per tool in `src/lib/tools.ts`, `dist/blog.html`, and `dist/blog/<slug>.html` per post. Publishing a post therefore also produces `dist/blog/<slug>.html`, with its title from `title` (shown as "<title> | Travel Toolkit"), its description from `summary`, its date from `publishedAt`, and its keywords from `tags`. It also regenerates `dist/sitemap.xml` and `dist/llms.txt`, so no extra steps are needed. The logic lives in `scripts/prerender.mjs` and `src/lib/seo/`.
+
+Set `SITE_ORIGIN` to a value starting with `http://` or `https://` to change the origin used in canonical URLs and the SEO files; the default is `https://travel-toolkit.pages.dev`. The script fails if it is run on an already prerendered `dist/`, so always build with `npm run build`. Unknown URLs still receive the SPA shell with HTTP 200, because `wrangler.toml` sets `not_found_handling = "single-page-application"`.
+
 ## Project Structure
 
 ```text
@@ -33,6 +39,9 @@ src/
   components/      Shared UI and trip-cost components
   store/           Persisted and ephemeral Zustand stores
   lib/             Shared helpers, tool metadata, and core calculations
+    seo/           SEO metadata, JSON-LD, sitemap, and llms.txt builders
+scripts/
+  prerender.mjs    Post-build step that writes per-route HTML, sitemap.xml, and llms.txt into dist/
 docs/
   ARCHITECTURE.md       Technical architecture reference
   CONTENT-AND-STRUCTURE.md Blog content and project structure guidance

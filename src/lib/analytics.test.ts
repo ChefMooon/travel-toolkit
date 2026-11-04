@@ -83,7 +83,7 @@ describe('analytics helpers', () => {
     window.gtag = gtagSpy;
     window.__travelToolkitGaInitialized = true;
 
-    trackPageView('/trip?currency=EUR', 'Travel Toolkit - Trip Cost');
+    trackPageView('/trip?currency=EUR', 'Trip Cost | Travel Toolkit');
 
     expect(gtagSpy).toHaveBeenCalledTimes(1);
     expect(gtagSpy).toHaveBeenCalledWith(
@@ -91,7 +91,7 @@ describe('analytics helpers', () => {
       'page_view',
       expect.objectContaining({
         page_path: '/trip?currency=EUR',
-        page_title: 'Travel Toolkit - Trip Cost',
+        page_title: 'Trip Cost | Travel Toolkit',
       }),
     );
   });

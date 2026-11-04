@@ -66,7 +66,7 @@ describe('blog article route', () => {
     ).toHaveAttribute('href', `/blog?tag=${firstTag}`);
 
     await waitFor(() => {
-      expect(document.title).toBe(`Travel Toolkit - ${post.title}`);
+      expect(document.title).toBe(`${post.title} | Travel Toolkit`);
     });
   });
 
@@ -77,7 +77,7 @@ describe('blog article route', () => {
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(document.title).toBe('Travel Toolkit - Page Not Found');
+      expect(document.title).toBe('Page Not Found | Travel Toolkit');
     });
   });
 });

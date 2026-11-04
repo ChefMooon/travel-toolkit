@@ -8,14 +8,14 @@ describe('route titles', () => {
   });
 
   it('returns friendly titles for tool routes', () => {
-    expect(getRouteTitle('/trip')).toBe('Travel Toolkit - Trip Cost');
-    expect(getRouteTitle('/currency')).toBe('Travel Toolkit - Currency Converter');
-    expect(getRouteTitle('/timezone')).toBe('Travel Toolkit - Timezone Tracker');
-    expect(getRouteTitle('/forecast')).toBe('Travel Toolkit - Destination Forecast');
+    expect(getRouteTitle('/trip')).toBe('Trip Cost | Travel Toolkit');
+    expect(getRouteTitle('/currency')).toBe('Currency Converter | Travel Toolkit');
+    expect(getRouteTitle('/timezone')).toBe('Timezone Tracker | Travel Toolkit');
+    expect(getRouteTitle('/forecast')).toBe('Destination Forecast | Travel Toolkit');
   });
 
   it('uses the blog title and published-post metadata for blog routes', () => {
-    expect(getRouteTitle('/blog')).toBe('Travel Toolkit - Blog');
+    expect(getRouteTitle('/blog')).toBe('Blog | Travel Toolkit');
 
     const post = blogPosts[0];
 
@@ -23,12 +23,12 @@ describe('route titles', () => {
       throw new Error('Expected at least one published blog post for title coverage.');
     }
 
-    expect(getRouteTitle(`/blog/${post.slug}`)).toBe(`Travel Toolkit - ${post.title}`);
+    expect(getRouteTitle(`/blog/${post.slug}`)).toBe(`${post.title} | Travel Toolkit`);
   });
 
   it('uses the not-found title for unknown blog slugs', () => {
     expect(getRouteTitle('/blog/not-a-published-post')).toBe(
-      'Travel Toolkit - Page Not Found',
+      'Page Not Found | Travel Toolkit',
     );
   });
 

@@ -1,6 +1,6 @@
 # Travel Toolkit
 
-Travel Toolkit is a travel planning toolkit built with TanStack Start and deployed to Cloudflare Workers. It combines six focused tools in one app: a trip cost splitter, currency and unit converters, a timezone tracker, a destination forecast planner, and a travel countdown.
+Travel Toolkit is a travel planning toolkit built with Vite, React, and TanStack Router and deployed as static assets on Cloudflare. It combines six focused tools in one app: a trip cost splitter, currency and unit converters, a timezone tracker, a destination forecast planner, and a travel countdown.
 
 ## What Travel Toolkit Includes
 
@@ -65,6 +65,10 @@ Trip information, timezone cards, and preferences are saved in your browser on t
 Choose **System**, **Light**, or **Dark** in the top bar. System mode follows your device's appearance setting, and the layout adapts to smaller screens.
 
 For maintainers, [blog publishing and project structure guidance](docs/CONTENT-AND-STRUCTURE.md) is available separately.
+
+## Build and SEO Output
+
+`npm run build` runs the TypeScript build, the Vite production build, and then `scripts/prerender.mjs`. The prerender step writes a static HTML file for each route into `dist/`, along with `sitemap.xml` and `llms.txt`. Set `SITE_ORIGIN` (starting with `http://` or `https://`) to change the origin used in these files; it defaults to `https://travel-toolkit.pages.dev`, for example `SITE_ORIGIN=https://example.com npm run build`.
 
 ## License
 

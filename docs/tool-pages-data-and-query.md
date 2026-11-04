@@ -40,7 +40,7 @@ Built with `createRouter` from `@tanstack/react-router`. Key options:
 | `defaultPreload` | `'intent'` | Preloads a route's data on hover or focus of its link |
 | `defaultPreloadStaleTime` | `0` | Always re-fetches preloaded data on navigation |
 
-Routes are auto-generated into `src/routeTree.gen.ts` by the TanStack Router Vite plugin and registered via `createFileRoute` in each route file.
+Routes are generated into `src/routeTree.gen.ts`, which is committed and regenerated with `npm exec -- tsr generate` (the Vite config does not run the router plugin). Each route file is registered via `createFileRoute`.
 
 ---
 
