@@ -7550,6 +7550,12 @@ table.ledger .ledger-inline-field > .numeric-input {
   min-width: 0;
 }
 
+/* Room under the arc for the "+N stops" label. */
+.flight-line--has-more { padding-bottom: 12px; }
+
+/* The save-slot ticket is narrow: tighter gaps give the arc (plane, stop dots) more room. */
+.slot-main .flight-line { gap: 6px; }
+
 .flight-line-sr {
   position: absolute;
   width: 1px;
@@ -7580,6 +7586,14 @@ table.ledger .ledger-inline-field > .numeric-input {
   line-height: 1;
   letter-spacing: 0.02em;
   color: var(--text);
+}
+
+.flight-line-code--text {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.15;
 }
 
 .flight-line-caption {
@@ -7645,7 +7659,8 @@ table.ledger .ledger-inline-field > .numeric-input {
 .flight-line-more {
   position: absolute;
   inset-inline: 0;
-  top: 15px;
+  /* Below the arc's curve, never across it or the stop dots. */
+  top: 27px;
   text-align: center;
   white-space: nowrap;
   font-size: 9.5px;

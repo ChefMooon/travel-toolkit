@@ -42,6 +42,13 @@ describe('FlightLine', () => {
     expect(container.querySelector('.flight-line-label')).toContainElement(code as HTMLElement);
   });
 
+  it('uses the compact text face on both ends when either end is longer than a code', () => {
+    const { container, rerender } = render(<FlightLine {...base} variant="route" />);
+    expect(container.querySelectorAll('.flight-line-code--text')).toHaveLength(0);
+    rerender(<FlightLine {...base} start={{ code: 'Rome' }} end={{ code: 'Paris' }} variant="route" />);
+    expect(container.querySelectorAll('.flight-line-code--text')).toHaveLength(2);
+  });
+
   it('hides graphics from assistive tech and exposes srLabel', () => {
     const { container } = render(<FlightLine {...base} variant="route" stops={2} />);
     expect(container.querySelector('.flight-line-arc')).toHaveAttribute('aria-hidden', 'true');

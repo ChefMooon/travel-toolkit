@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ARC_PATH, LINE_PATH, arcAngle, arcPoint, stopPoints } from './flightPath';
+import { ARC_PATH, LINE_PATH, arcAngle, arcPoint, planeT, stopPoints } from './flightPath';
 
 export interface FlightLineEndpoint {
   code: string;
@@ -21,10 +21,11 @@ export interface FlightLineProps {
 
 const MAX_DOTS = 5;
 
-function Label({ endpoint }: { endpoint: FlightLineEndpoint }) {
+function Label({ endpoint, text }: { endpoint: FlightLineEndpoint; text: boolean }) {
   return (
     <span className="flight-line-label">
-      <span className="flight-line-code" title={endpoint.code}>{endpoint.code}</span>
+      {/* Codes (IATA or currency) keep the big monospace look; when either end is longer text such as a city name, both ends use a smaller proportional face so they match and fit. */}
+      <span className={`flight-line-code${text ? ' flight-line-code--text' : ''}`} title={endpoint.code}>{endpoint.code}</span>
       {endpoint.caption && (
         <small className="flight-line-caption" title={endpoint.caption}>{endpoint.caption}</small>
       )}
@@ -32,8 +33,8 @@ function Label({ endpoint }: { endpoint: FlightLineEndpoint }) {
   );
 }
 
-// Future trip stops feed this: start/end are the first and last stop, `stops` is the intermediate count.
-// Until trips have stops, cards pass a currency-conversion fallback (e.g. CAD -> EUR).
+// Trip stops feed this: start/end are the first and last stop, `stops` is the intermediate count.
+// Trips with fewer than two stops pass a currency-conversion fallback instead (e.g. CAD -> EUR).
 export default function FlightLine({
   start,
   end,
@@ -44,19 +45,21 @@ export default function FlightLine({
   className,
 }: FlightLineProps) {
   const isRoute = variant === 'route';
+  const textMode = start.code.length > 4 || end.code.length > 4;
   const stopCount = isRoute ? Math.max(0, stops ?? 0) : 0;
   const dots = isRoute ? stopPoints(stopCount, MAX_DOTS) : [];
-  const mid = arcPoint(0.5);
+  const hasMore = isRoute && stopCount > 0 && !!moreStopsLabel;
+  const mid = arcPoint(isRoute ? planeT(stopCount, MAX_DOTS) : 0.5);
   const planeStyle = {
     '--x': `${mid.x}%`,
     '--y': `${mid.y}px`,
-    '--a': `${arcAngle(0.5)}deg`,
+    '--a': `${arcAngle(isRoute ? planeT(stopCount, MAX_DOTS) : 0.5)}deg`,
   } as CSSProperties;
 
   return (
-    <div className={['flight-line', `flight-line--${variant}`, className].filter(Boolean).join(' ')}>
+    <div className={['flight-line', `flight-line--${variant}`, hasMore && 'flight-line--has-more', className].filter(Boolean).join(' ')}>
       <span className="flight-line-sr">{srLabel}</span>
-      <Label endpoint={start} />
+      <Label endpoint={start} text={textMode} />
       <span className="flight-line-arc" aria-hidden="true">
         <svg className="flight-line-svg" viewBox="0 0 100 26" preserveAspectRatio="none" focusable="false">
           <path d={isRoute ? ARC_PATH : LINE_PATH} />
@@ -78,11 +81,11 @@ export default function FlightLine({
             style={{ '--x': `${p.x}%`, '--y': `${p.y}px` } as CSSProperties}
           />
         ))}
-        {isRoute && stopCount > 0 && moreStopsLabel && (
+        {hasMore && (
           <span className="flight-line-more">{moreStopsLabel}</span>
         )}
       </span>
-      <Label endpoint={end} />
+      <Label endpoint={end} text={textMode} />
     </div>
   );
 }

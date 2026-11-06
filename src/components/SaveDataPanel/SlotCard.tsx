@@ -7,6 +7,7 @@ import InlineEditableText, { type InlineEditableTextHandle } from './InlineEdita
 import SlotDetailsDrawer from './SlotDetailsDrawer';
 import SlotStub from './SlotStub';
 import { formatRelativeTime, formatSlotMoney, formatTripDates } from './slotFormat';
+import { getSlotRoute } from './slotRoute';
 import { useSlotDetails } from './useSlotDetails';
 
 export interface SlotCardAction {
@@ -90,7 +91,8 @@ export default function SlotCard({
   // Totals are calculated for every filled card (cached, off the render path), never stored.
   const details = useSlotDetails(slot, true);
   const dates = slot ? formatTripDates(slot.data.tripStartDate, slot.data.tripEndDate) : null;
-  const childCount = slot?.data.nonPayingTravellers.length ?? 0;
+  const route = getSlotRoute(slot?.data.stops);
+  const childCount =slot?.data.nonPayingTravellers.length ?? 0;
 
   // Closing from inside the drawer hands focus back to the toggle once the card behind is no longer inert.
   useEffect(() => {
@@ -144,12 +146,23 @@ export default function SlotCard({
                   aria-describedby={editHintId}
                 />
               </h3>
-              <FlightLine
-                variant="conversion"
-                start={{ code: homeCurrency, caption: t('homeCurrencyCaption') }}
-                end={{ code: slot.targetCurrency, caption: t('tripCurrencyCaption') }}
-                srLabel={t('conversionSrLabel', { from: homeCurrency, to: slot.targetCurrency })}
-              />
+              {route ? (
+                <FlightLine
+                  variant="route"
+                  start={route.start}
+                  end={route.end}
+                  stops={route.intermediate}
+                  moreStopsLabel={route.intermediate > 0 ? t('routeMoreStops', { count: route.intermediate }) : undefined}
+                  srLabel={t('routeSrLabel', { route: route.routeText })}
+                />
+              ) : (
+                <FlightLine
+                  variant="conversion"
+                  start={{ code: homeCurrency, caption: t('homeCurrencyCaption') }}
+                  end={{ code: slot.targetCurrency, caption: t('tripCurrencyCaption') }}
+                  srLabel={t('conversionSrLabel', { from: homeCurrency, to: slot.targetCurrency })}
+                />
+              )}
               <dl className="slot-meta">
                 {dates ? (
                   <div>

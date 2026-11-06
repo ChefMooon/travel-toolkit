@@ -35,8 +35,22 @@ export function arcAngle(t: number): number {
   return quadraticTangentAngle(ARC_START, ARC_CONTROL, ARC_END, t);
 }
 
-/** Evenly spaced stop positions (t = i / (shown + 1)), capped at maxDots. */
+/** Number of stop dots drawn: the stop count, capped at maxDots. */
+export function shownStops(stops: number, maxDots = 5): number {
+  return Math.max(0, Math.min(Math.floor(stops) || 0, maxDots));
+}
+
+/**
+ * Evenly spaced stop positions, capped at maxDots. The plane takes the last slot (see `planeT`), so
+ * the points are t = i / (shown + 2) and a dot never sits under the plane.
+ */
 export function stopPoints(stops: number, maxDots = 5): Point[] {
-  const shown = Math.max(0, Math.min(Math.floor(stops) || 0, maxDots));
-  return Array.from({ length: shown }, (_, i) => arcPoint((i + 1) / (shown + 1)));
+  const shown = shownStops(stops, maxDots);
+  return Array.from({ length: shown }, (_, i) => arcPoint((i + 1) / (shown + 2)));
+}
+
+/** Plane position: the midpoint with no stops, otherwise the slot just after the last stop dot, heading for the destination. */
+export function planeT(stops: number, maxDots = 5): number {
+  const shown = shownStops(stops, maxDots);
+  return (shown + 1) / (shown + 2);
 }

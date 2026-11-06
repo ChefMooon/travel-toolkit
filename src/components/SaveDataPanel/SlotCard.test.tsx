@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSummary, getTripTotal } from '@/lib/calculations';
 import { formatCurrency } from '@/i18n/format';
-import { SAVE_SLOT_SCHEMA_VERSION, type SaveSlot } from '@/store/types';
+import { SAVE_SLOT_SCHEMA_VERSION, type SaveSlot, type Stop } from '@/store/types';
 import SlotCard from './SlotCard';
 import { flightNumber } from './SlotStub';
 import { makeSlot } from './slotDetailsFixtures';
@@ -84,6 +84,46 @@ describe('SlotCard', () => {
     expect(card.getByText('123456')).toBeInTheDocument();
     expect(card.getByRole('button', { name: 'Autumn' })).toBeInTheDocument();
     expect(document.querySelector('.slot-stub-barcode')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  describe('route line', () => {
+    const withStops = (stops?: Stop[]): SaveSlot => ({ ...slot, data: { ...slot.data, stops } });
+    const london: Stop = { id: 's1', label: 'London', code: 'LHR' };
+    const paris: Stop = { id: 's2', label: 'Paris' };
+    const rome: Stop = { id: 's3', label: 'Rome', code: 'FCO' };
+
+    it('shows the route for three stops: endpoints, one stop dot, +1 stop and the full route for assistive tech', () => {
+      const { card } = renderCard({ slot: withStops([london, paris, rome]) });
+
+      expect(document.querySelector('.flight-line--route')).not.toBeNull();
+      expect(document.querySelector('.flight-line-plane')).not.toBeNull();
+      expect(document.querySelectorAll('.flight-line-stop')).toHaveLength(1);
+      expect(card.getByText('LHR')).toBeInTheDocument();
+      expect(card.getByText('FCO')).toBeInTheDocument();
+      expect(card.getByText('+1 stop')).toBeInTheDocument();
+      expect(card.getByText('Route: London → Paris → Rome')).toBeInTheDocument();
+      expect(card.queryByText('CAD')).not.toBeInTheDocument();
+      expect(card.queryByText('JPY')).not.toBeInTheDocument();
+    });
+
+    it('omits the more-stops label for a direct two-stop route', () => {
+      const { card } = renderCard({ slot: withStops([london, paris]) });
+      expect(document.querySelector('.flight-line--route')).not.toBeNull();
+      expect(document.querySelector('.flight-line-more')).toBeNull();
+      expect(card.getByText('Paris')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['one stop', [london]],
+      ['no stops', []],
+      ['an old slot without stops', undefined],
+    ])('keeps the currency line for %s', (_name, stops) => {
+      const { card } = renderCard({ slot: withStops(stops) });
+      expect(document.querySelector('.flight-line--conversion')).not.toBeNull();
+      expect(document.querySelector('.flight-line-plane')).toBeNull();
+      expect(card.getByText('CAD')).toBeInTheDocument();
+      expect(card.getByText('JPY')).toBeInTheDocument();
+    });
   });
 
   it('marks the active trip and renders an inactive action that does not fire', () => {

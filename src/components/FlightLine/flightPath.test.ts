@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARC_CONTROL, ARC_END, ARC_START, arcAngle, arcPoint, quadraticPoint, quadraticTangentAngle, stopPoints,
+  ARC_CONTROL, ARC_END, ARC_START, arcAngle, arcPoint, planeT, quadraticPoint, quadraticTangentAngle, stopPoints,
 } from './flightPath';
 
 describe('flightPath', () => {
@@ -30,9 +30,22 @@ describe('flightPath', () => {
 
   it('spaces stops evenly in t and caps the dots', () => {
     expect(stopPoints(0)).toEqual([]);
-    expect(stopPoints(1)).toEqual([arcPoint(0.5)]);
+    expect(stopPoints(1)).toEqual([arcPoint(1 / 3)]);
     expect(stopPoints(7)).toHaveLength(5);
-    expect(stopPoints(2)[0]).toEqual(arcPoint(1 / 3));
+    expect(stopPoints(2)[0]).toEqual(arcPoint(1 / 4));
     expect(stopPoints(-3)).toEqual([]);
+  });
+
+  it('keeps the plane at the midpoint with no stops and after the last dot otherwise', () => {
+    expect(planeT(0)).toBe(0.5);
+    expect(planeT(1)).toBeCloseTo(2 / 3);
+    expect(planeT(2)).toBeCloseTo(3 / 4);
+    expect(planeT(9)).toBeCloseTo(6 / 7);
+    for (const n of [1, 2, 3, 5, 9]) {
+      const t = planeT(n);
+      const dots = stopPoints(n);
+      const plane = arcPoint(t);
+      for (const d of dots) expect(Math.hypot(d.x - plane.x, d.y - plane.y)).toBeGreaterThan(4);
+    }
   });
 });
