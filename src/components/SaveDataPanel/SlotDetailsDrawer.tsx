@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/i18n/format';
 import { usePresence } from '@/lib/motion';
 import { useSettingsStore } from '@/store/settingsStore';
+import CostShareBar from '@/components/CostShareBar';
 import { useResolvedTheme } from '@/store/theme';
 import { COUPLE_ICONS, getColorThemeValue, type SaveSlot } from '@/store/types';
 import type { CostTypeShare, SlotDetails, SlotUnavailableReason } from './slotDetails';
@@ -105,27 +106,17 @@ export default function SlotDetailsDrawer({ slot, view, open, id, onClose }: Slo
       <span className="slot-kicker">{t('totalInCurrency', { currency: d.currency })}</span>
       <strong className="dr-big">{formatSlotMoney(d.total, d.currency)}</strong>
       {d.costTypes.length > 0 ? (
-        <>
-          <div
-            className="dr-bar"
-            role="img"
-            aria-label={t('costsByTypeLabel', { items: d.costTypes.map((s) => `${typeLabel(s)} ${percentText(s.percent)}`).join(', ') })}
-          >
-            {d.costTypes.map((share) => (
-              <i key={share.id} style={{ '--w': share.amount, '--c': share.color ?? 'var(--text-3)' } as CSSProperties} />
-            ))}
-          </div>
-          <ul className="dr-legend">
-            {d.costTypes.map((share) => (
-              <li key={share.id} style={{ '--c': share.color ?? 'var(--text-3)' } as CSSProperties}>
-                <span className="dr-swatch" aria-hidden="true" />
-                <span>{typeLabel(share)}</span>
-                <span className="dr-amount">{formatSlotMoney(share.amount, d.currency)}</span>
-                <span className="dr-pct">{percentText(share.percent)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <CostShareBar
+          ariaLabel={t('costsByTypeLabel', { items: d.costTypes.map((s) => `${typeLabel(s)} ${percentText(s.percent)}`).join(', ') })}
+          items={d.costTypes.map((share) => ({
+            key: share.id,
+            label: typeLabel(share),
+            color: share.color,
+            weight: share.amount,
+            amountText: formatSlotMoney(share.amount, d.currency),
+            percentText: percentText(share.percent),
+          }))}
+        />
       ) : null}
       <dl className="dr-facts">
         <dt>{t('entriesLabel')}</dt>

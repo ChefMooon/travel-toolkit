@@ -667,6 +667,8 @@ html.theme-switching *::after {
 .segmented[data-size="sm"] .segmented-option { min-height: 0; padding: 0; }
 /* Extend the hit area to 44px without changing the visual box (option is ~35px tall). */
 .segmented[data-size="sm"] .segmented-option::after { content: ""; position: absolute; inset: -5.5px 0; }
+/* Compact control with text-only options (breakdown view, print mode): give the labels room inside the selection outline. */
+.segmented.segmented-labelled[data-size="sm"] .segmented-option { min-height: 26px; padding: 5px 14px; font-size: 12px; }
 .segmented-option svg { flex: 0 0 auto; }
 .segmented-option > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .segmented-option:has(> input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -6369,6 +6371,12 @@ table.ledger .ledger-inline-field > .numeric-input {
 .dr-bar i {
   flex: var(--w) 0 0;
   background: var(--c);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.dr-swatch {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .dr-legend {
   list-style: none;
@@ -6400,6 +6408,84 @@ table.ledger .ledger-inline-field > .numeric-input {
   text-align: end;
   font-size: 11.5px;
   color: var(--text-3);
+}
+.cb {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 10px;
+  min-width: 0;
+}
+.cb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cb-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+.cb-collapsed {
+  padding-top: 4px;
+}
+.cb-collapsed .cb-title {
+  flex: 1;
+}
+.cb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  color: var(--text);
+}
+.cb-toggle:hover {
+  color: var(--accent, var(--text));
+}
+.cb-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.cb-chevron {
+  flex: none;
+}
+.cb-collapsed .cb-chevron {
+  transform: rotate(-90deg);
+}
+:dir(rtl) .cb-collapsed .cb-chevron {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cb-chevron {
+    transition: transform 0.15s ease;
+  }
+}
+.cb-note,
+.cb-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.cb-hint {
+  color: var(--text-3);
+}
+.cb .dr-legend {
+  font-size: 12.5px;
+}
+.cb .dr-legend li {
+  grid-template-columns: 8px minmax(0, 1fr) auto minmax(36px, auto);
 }
 .dr-facts {
   display: grid;
@@ -7716,3 +7802,89 @@ table.ledger tbody td:nth-child(3) .cost-where-chip.is-unassigned::after { conte
 .drag-h.is-disabled { opacity: 0.35; cursor: not-allowed; touch-action: auto; }
 .bulk-where { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
+/* ══════════════════════════════════════════ TRIP PRINT VIEW */
+.print-open-row { margin-top: 12px; display: flex; justify-content: flex-end; }
+.print-open-btn,
+.print-action {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 12.5px; font-weight: 700;
+  padding: 6px 12px; border-radius: 8px;
+  border: 1px solid var(--border-2); background: var(--btn); color: var(--text);
+  cursor: pointer;
+}
+.print-open-btn:hover,
+.print-action:hover:not(:disabled) { background: var(--surface-2); }
+.print-action:disabled { opacity: 0.5; cursor: not-allowed; }
+.print-view-bd { align-items: stretch; }
+.modal.print-view {
+  width: min(96vw, 900px); max-width: none; max-height: 96vh;
+  margin: 2vh auto; padding: 16px 18px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.print-toolbar { display: grid; gap: 8px; }
+.print-toolbar-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.print-toolbar-title { margin: 0; font-size: 16px; font-weight: 800; color: var(--text); }
+.print-close { display: inline-flex; padding: 6px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--btn); color: var(--text); cursor: pointer; }
+.print-note { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.print-note-warn { color: var(--danger); }
+.print-preflight { display: grid; gap: 4px; }
+.print-sheet {
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 22px 24px; font-size: 13px; display: grid; gap: 14px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.ps-title { margin: 0; font-family: 'Fraunces', serif; font-size: 24px; font-weight: 700; overflow-wrap: anywhere; }
+.ps-sub, .ps-meta { margin: 2px 0 0; color: var(--text-2); font-weight: 600; }
+.ps-badge { display: inline-block; margin-inline-end: 6px; padding: 1px 8px; border: 1px solid var(--text); border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--text); }
+.ps-h { margin: 0 0 6px; font-size: 13px; font-weight: 800; border-bottom: 1px solid var(--border); padding-bottom: 3px; }
+.ps-route { margin: 0; overflow-wrap: anywhere; }
+.ps-scroll { overflow-x: auto; min-width: 0; }
+.print-sheet > section { min-width: 0; }
+/* Many groups: the table keeps a readable width and scrolls inside its own container on screen. */
+.ps-wide .ps-table { min-width: max-content; }
+@page wide { size: landscape; }
+.ps-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ps-table th, .ps-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: end; }
+.ps-table th:first-child, .ps-table td:first-child { text-align: start; }
+.ps-table thead th { font-weight: 800; }
+.ps-table tbody th { font-weight: 600; }
+.ps-table tfoot th, .ps-table tfoot td, .ps-total { font-weight: 800; }
+.ps-table tfoot th, .ps-table tfoot td { border-top: 2px solid var(--text); border-bottom: 0; }
+.ps-groups, .ps-costs { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.ps-groups li, .ps-costs li, .ps-loc-head { display: flex; justify-content: space-between; gap: 12px; }
+.ps-grand { border-top: 2px solid var(--text); padding-top: 4px; }
+.ps-loc { margin-top: 8px; break-inside: avoid; }
+.ps-loc-head { margin: 0; font-size: 13px; font-weight: 800; }
+.ps-costs { padding-inline-start: 12px; color: var(--text-2); font-weight: 600; }
+.ps-cost-amt { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.ps-foot { color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.ps-foot p { margin: 2px 0 0; }
+
+@media print {
+  /* Only while the print view is open: its overlay survives; everything else (including the app root) is hidden. */
+  html.print-view-open body > *:not(.print-view-bd) { display: none !important; }
+  html.print-view-open, html.print-view-open body { overflow: visible !important; height: auto !important; background: #fff !important; }
+  .print-view-bd {
+    position: static !important; display: block !important;
+    background: none !important; backdrop-filter: none !important;
+  }
+  .modal.print-view {
+    position: static !important; width: auto !important; max-width: none !important; max-height: none !important;
+    margin: 0 !important; padding: 0 !important; overflow: visible !important;
+    background: none !important; border: 0 !important; box-shadow: none !important; animation: none !important;
+  }
+  .print-hide { display: none !important; }
+  .print-sheet {
+    border: 0; border-radius: 0; padding: 0; background: #fff; color: #000;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .ps-scroll { overflow: visible; }
+  /* More than 4 groups: landscape page, smaller type, fixed layout so nothing runs off the page. */
+  .print-sheet.ps-wide { page: wide; }
+  .ps-wide .ps-table { min-width: 0; width: 100%; table-layout: fixed; font-size: 10px; }
+  .ps-wide .ps-table th, .ps-wide .ps-table td { min-width: 0; padding: 3px 4px; overflow-wrap: anywhere; word-break: break-word; }
+  .ps-wide .ps-table th:first-child { width: 14%; }
+  .ps-many .ps-table { font-size: 7.5px; }
+  .ps-many .ps-table th, .ps-many .ps-table td { padding: 2px 1px; }
+}

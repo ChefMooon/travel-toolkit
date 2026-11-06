@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import CostSummary from '@/components/CostSummary';
-import type { Couple, CostEntry, ExchangeRate } from '@/store/types';
+import type { Couple, CostEntry, ExchangeRate, Stop } from '@/store/types';
 import type { Region } from '@/store/types';
 
 vi.mock('@/store/tripStore', () => ({
@@ -32,6 +32,7 @@ import { useTripRates } from '@/features/currency/useTripRates';
 const mockStoreState: {
   couples: Couple[];
   costs: CostEntry[];
+  stops: Stop[];
   globalMarkup: number;
   exchangeRates: ExchangeRate[];
   region: Region;
@@ -41,6 +42,7 @@ const mockStoreState: {
 } = {
   couples: [],
   costs: [],
+  stops: [],
   globalMarkup: 66,
   exchangeRates: [],
   region: 'Europe',

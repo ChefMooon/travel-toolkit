@@ -1,15 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useTripStore } from '@/store/tripStore';
-import { buildSummary, getTripTotal } from '@/lib/calculations';
+import { buildCostBreakdown, buildSummary, getTripTotal } from '@/lib/calculations';
 import { getAvailableCurrencies } from '@/store/types';
 import { useTripRates } from '@/features/currency/useTripRates';
 import Select from '@/components/Select/Select';
 import CoupleCard from '../CoupleCard';
+import CostBreakdown from '@/components/CostBreakdown';
 import { SummaryMark, SummaryEmptyArt } from '@/components/SectionArt';
 import { useSettingsStore } from '@/store/settingsStore';
 import { activeLocale } from '@/i18n/format';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency } from '@/i18n/format';
+import { buildClientSummary, type InternalSummaryNotes } from '@/features/trip/clientSummary';
+
+const TripPrintView = lazy(() => import('@/components/TripPrintView'));
+
+// Rates are dated in UTC, so the prepared date uses the UTC day too: both then share one calendar.
+function todayDateOnly() {
+  return new Date().toISOString().slice(0, 10);
+}
 
 function formatRateDate(dateStr: string) {
   const d = new Date(`${dateStr}T00:00:00Z`);
@@ -27,12 +36,19 @@ export default function CostSummary() {
   const costs = useTripStore((s) => s.costs);
   const globalMarkup = useTripStore((s) => s.globalMarkup);
   const exchangeRates = useTripStore((s) => s.exchangeRates);
+  const stops = useTripStore((s) => s.stops);
   const region = useTripStore((s) => s.region);
   const targetCurrency = useTripStore((s) => s.targetCurrency);
   const hydrateExchangeRates = useTripStore((s) => s.hydrateExchangeRates);
   const setTargetCurrency = useTripStore((s) => s.setTargetCurrency);
 
+  const tripName = useTripStore((s) => s.tripName) ?? '';
+  const tripStartDate = useTripStore((s) => s.tripStartDate) ?? '';
+  const tripEndDate = useTripStore((s) => s.tripEndDate) ?? '';
+
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [printOpenedOn, setPrintOpenedOn] = useState<string | null>(null);
+  const printButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const tripRatesQuery = useTripRates(region);
 
@@ -50,6 +66,34 @@ export default function CostSummary() {
   );
 
   const tripTotal = getTripTotal(summaries);
+
+  const breakdown = useMemo(
+    () => buildCostBreakdown({ couples, costs, stops, globalMarkup, exchangeRates, targetCurrency }),
+    [couples, costs, stops, globalMarkup, exchangeRates, targetCurrency]
+  );
+
+  const ratesDate = tripRatesQuery.data?.updatedAt ?? null;
+
+  // Built only while the print view is open; the client summary never carries costs or markup.
+  const printData = useMemo(() => {
+    if (printOpenedOn === null) return null;
+    const used = new Set(costs.map((c) => c.currency));
+    used.add(targetCurrency);
+    const ratesManual = exchangeRates.some((r) => r.isOverridden && used.has(r.currency));
+    // Never print a rates date later than the prepared date; fall back to the "date unknown" note.
+    const datedRates = ratesDate !== null && ratesDate <= printOpenedOn ? ratesDate : null;
+    const notes: InternalSummaryNotes = {
+      preparedOn: printOpenedOn,
+      ratesDate: datedRates,
+      ratesManual,
+      ratesUndated: datedRates === null && !ratesManual && used.size > 1,
+    };
+    const trip = { tripName, tripStartDate, tripEndDate, stops };
+    return {
+      internal: { ...trip, costs, globalMarkup, breakdown, notes },
+      client: buildClientSummary(breakdown, trip, notes),
+    };
+  }, [printOpenedOn, costs, targetCurrency, exchangeRates, ratesDate, tripName, tripStartDate, tripEndDate, stops, globalMarkup, breakdown]);
 
   const currenciesUsed = useMemo(
     () => new Set(costs.map((c) => c.currency)).size,
@@ -124,6 +168,32 @@ export default function CostSummary() {
             <span>{t('tripTotal')}</span>
             <strong>{formatCurrency(tripTotal, targetCurrency)}</strong>
           </div>
+        )}
+
+        {costs.length > 0 && (
+          <CostBreakdown breakdown={breakdown} stops={stops} costCount={costs.length} lockOpen={printOpenedOn !== null}>
+            <div className="print-open-row">
+              <button
+                ref={printButtonRef}
+                type="button"
+                className="print-open-btn"
+                data-testid="print-open"
+                onClick={() => setPrintOpenedOn(todayDateOnly())}
+              >
+                {t('printSummary')}
+              </button>
+            </div>
+          </CostBreakdown>
+        )}
+        {printData && (
+          <Suspense fallback={null}>
+            <TripPrintView
+              onClose={() => setPrintOpenedOn(null)}
+              returnFocusRef={printButtonRef}
+              internal={printData.internal}
+              client={printData.client}
+            />
+          </Suspense>
         )}
 
         {tripRatesQuery.isPending && (

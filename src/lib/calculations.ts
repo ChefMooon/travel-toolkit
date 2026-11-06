@@ -1,4 +1,16 @@
-import type { CostEntry, Couple, ExchangeRate, CoupleSummary, CurrencyBreakdown } from '@/store/types';
+import type {
+  BreakdownGroupAmount,
+  BreakdownRow,
+  CostBreakdown,
+  CostEntry,
+  Couple,
+  ExchangeRate,
+  CoupleSummary,
+  CurrencyBreakdown,
+  Stop,
+} from '@/store/types';
+import { COST_ENTRY_TYPES } from '@/store/types';
+import { resolveCostLocation } from '@/store/tripRoute';
 
 /**
  * Round half-up to N decimal places.
@@ -188,6 +200,226 @@ export function buildSummary(
       targetCurrency,
     };
   });
+}
+
+export interface CostBreakdownInput {
+  couples: Couple[];
+  costs: CostEntry[];
+  stops: Stop[];
+  globalMarkup: number;
+  exchangeRates: ExchangeRate[];
+  targetCurrency?: string;
+}
+
+interface BucketDef {
+  row: Omit<BreakdownRow, 'amount' | 'byGroup'>;
+  /** Float amount per group (target currency), index-aligned with couples. */
+  cells: number[];
+  costCount: number;
+  missing: boolean;
+}
+
+function toBreakdownRows(
+  buckets: BucketDef[],
+  couples: Couple[],
+  groupCents: (number | null)[],
+  anyMissing: boolean
+): BreakdownRow[] {
+  // cents[b][g]. Each group COLUMN is rounded to cents and its residual is absorbed by that
+  // column's largest cell, so column sums equal the summary's group totals exactly. A row is the
+  // sum of its cells, so rows sum to the sum of group totals (= the trip total) exactly: both
+  // marginals reconcile by construction. With missing rates there is no total to reconcile to, so
+  // cells are only rounded individually.
+  const cents = buckets.map((b) => b.cells.map((v) => Math.round(roundHalfUp(v) * 100)));
+  if (!anyMissing) {
+    couples.forEach((_, g) => {
+      const target = groupCents[g];
+      if (target === null || target === undefined || buckets.length === 0) return;
+      const sum = cents.reduce((s, col) => s + col[g]!, 0);
+      const residual = target - sum;
+      if (residual === 0) return;
+      let best = 0;
+      buckets.forEach((b, i) => {
+        if (Math.abs(b.cells[g]!) > Math.abs(buckets[best]!.cells[g]!)) best = i;
+      });
+      cents[best]![g]! += residual;
+    });
+  }
+  return buckets.map((b, i) => {
+    const byGroup: BreakdownGroupAmount[] = couples.map((c, g) => ({
+      coupleId: c.id,
+      coupleName: c.name,
+      amount: b.missing ? null : cents[i]![g]! / 100,
+    }));
+    const amount = b.missing ? null : cents[i]!.reduce((s, v) => s + v, 0) / 100;
+    return { ...b.row, amount, byGroup };
+  });
+}
+
+/**
+ * One reconciled cost breakdown (by location and by type) for charts, print and the client summary.
+ *
+ * Allocation uses `splitCost` amounts (markup included) converted to the target currency, so it
+ * matches group totals. Costs with no valid group are excluded (reported in `excludedCostIds`).
+ * Costs with no/dangling location land in Unassigned; date overrides never affect allocation.
+ * Output exposes only bucket totals, never markup values or per-cost prices.
+ *
+ * Reconciliation: see `toBreakdownRows`. `total` is rounded to cents to remove float noise.
+ * If a needed exchange rate is missing, `total` and every affected row are null (rows from
+ * unaffected buckets stay numeric but are not reconciled).
+ */
+export function buildCostBreakdown(input: CostBreakdownInput): CostBreakdown {
+  const { couples, costs, stops, globalMarkup, exchangeRates } = input;
+  const currency = input.targetCurrency ?? 'USD';
+
+  const rateMap = new Map(exchangeRates.map((r) => [r.currency, r.rateToUSD]));
+  if (!rateMap.has('USD')) rateMap.set('USD', 1);
+  const targetRate = rateMap.get(currency);
+
+  const summaries = buildSummary(couples, costs, globalMarkup, exchangeRates, currency);
+
+  const excludedCostIds: string[] = [];
+  const included: { cost: CostEntry; splits: Map<string, number> }[] = [];
+  for (const cost of costs) {
+    const splits = splitCost(cost, couples, globalMarkup);
+    if (splits.size === 0) excludedCostIds.push(cost.id);
+    else included.push({ cost, splits });
+  }
+
+  const missingSet = new Set<string>();
+  for (const { cost } of included) {
+    if (!rateMap.has(cost.currency)) missingSet.add(cost.currency);
+  }
+  if (included.length > 0 && targetRate === undefined) missingSet.add(currency);
+  const missingRateCurrencies = [...missingSet];
+  const anyMissing = missingRateCurrencies.length > 0;
+
+  const stopIndex = new Map(stops.map((s, i) => [s.id, i]));
+  const makeBucket = (row: BucketDef['row']): BucketDef => ({
+    row,
+    cells: couples.map(() => 0),
+    costCount: 0,
+    missing: false,
+  });
+
+  const addTo = (bucket: BucketDef, cost: CostEntry, splits: Map<string, number>) => {
+    bucket.costCount++;
+    const rate = rateMap.get(cost.currency);
+    if (rate === undefined || targetRate === undefined) {
+      bucket.missing = true;
+      return;
+    }
+    couples.forEach((c, g) => {
+      bucket.cells[g]! += ((splits.get(c.id) ?? 0) * rate) / targetRate;
+    });
+  };
+
+  // Location view.
+  const stopBuckets = new Map<string, BucketDef>();
+  const legBuckets = new Map<string, BucketDef>();
+  const tripBucket = makeBucket({ key: 'trip', kind: 'trip' });
+  const unassignedBucket = makeBucket({ key: 'unassigned', kind: 'unassigned' });
+  let unassignedCount = 0;
+
+  // Type view.
+  const typeBuckets = new Map<string, BucketDef>();
+
+  for (const { cost, splits } of included) {
+    const resolved = resolveCostLocation(cost, stops);
+    if (resolved.kind === 'stop') {
+      let b = stopBuckets.get(resolved.stop.id);
+      if (!b) {
+        b = makeBucket({
+          key: `stop:${resolved.stop.id}`,
+          kind: 'stop',
+          stopId: resolved.stop.id,
+          stopIndex: stopIndex.get(resolved.stop.id)!,
+        });
+        stopBuckets.set(resolved.stop.id, b);
+      }
+      addTo(b, cost, splits);
+    } else if (resolved.kind === 'leg') {
+      const key = `leg:${resolved.from.id}>${resolved.to.id}`;
+      let b = legBuckets.get(key);
+      if (!b) {
+        b = makeBucket({
+          key,
+          kind: 'leg',
+          fromStopId: resolved.from.id,
+          toStopId: resolved.to.id,
+          fromStopIndex: stopIndex.get(resolved.from.id)!,
+          toStopIndex: stopIndex.get(resolved.to.id)!,
+        });
+        legBuckets.set(key, b);
+      }
+      addTo(b, cost, splits);
+    } else if (resolved.kind === 'trip') {
+      addTo(tripBucket, cost, splits);
+    } else {
+      unassignedCount++;
+      addTo(unassignedBucket, cost, splits);
+    }
+
+    const typeId = cost.type ? cost.type : null;
+    const typeKey = typeId === null ? 'type:untyped' : `type:${typeId}`;
+    let tb = typeBuckets.get(typeKey);
+    if (!tb) {
+      tb = makeBucket({ key: typeKey, kind: 'type', type: typeId });
+      typeBuckets.set(typeKey, tb);
+    }
+    addTo(tb, cost, splits);
+  }
+
+  const groupCents = summaries.map((s) =>
+    s.grandTotal === null ? null : Math.round(roundHalfUp(s.grandTotal) * 100)
+  );
+  const rawTotal = anyMissing ? null : getTripTotal(summaries);
+  const total = rawTotal === null ? null : roundHalfUp(rawTotal);
+
+  const sortedLegs = [...legBuckets.values()].sort(
+    (a, b) =>
+      a.row.fromStopIndex! - b.row.fromStopIndex! || a.row.toStopIndex! - b.row.toStopIndex!
+  );
+  const sortedStops = [...stopBuckets.values()].sort((a, b) => a.row.stopIndex! - b.row.stopIndex!);
+  const locationBuckets: BucketDef[] = [...sortedStops, ...sortedLegs];
+  // Whole trip / Unassigned only appear when non-zero (or unpriceable).
+  for (const b of [tripBucket, unassignedBucket]) {
+    if (b.costCount > 0 && (b.missing || b.cells.some((v) => roundHalfUp(v) !== 0))) {
+      locationBuckets.push(b);
+    }
+  }
+
+  const typeOrder = new Map(COST_ENTRY_TYPES.map((t, i) => [`type:${t.id}`, i]));
+  const sortedTypes = [...typeBuckets.values()]
+    .map((b, seen) => ({ b, seen }))
+    .sort((x, y) => {
+      const rank = (k: string) => (k === 'type:untyped' ? Infinity : (typeOrder.get(k) ?? 1000));
+      const rx = rank(x.b.row.key);
+      const ry = rank(y.b.row.key);
+      return rx === ry ? x.seen - y.seen : rx < ry ? -1 : 1;
+    })
+    .map((x) => x.b);
+
+  // Zero groups: nothing can be allocated, so there are no rows.
+  const byLocation = toBreakdownRows(locationBuckets, couples, groupCents, anyMissing);
+  const byType = toBreakdownRows(sortedTypes, couples, groupCents, anyMissing);
+
+  const byGroup: BreakdownGroupAmount[] = couples.map((c, g) => ({
+    coupleId: c.id,
+    coupleName: c.name,
+    amount: anyMissing || groupCents[g] === null ? null : groupCents[g]! / 100,
+  }));
+
+  return {
+    total,
+    currency,
+    byLocation,
+    byType,
+    byGroup,
+    excludedCostIds,
+    missingRateCurrencies,
+    unassignedCount,
+  };
 }
 
 export function formatCurrency(amount: number, currencyCode: string): string {
