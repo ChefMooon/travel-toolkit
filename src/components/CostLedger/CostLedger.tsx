@@ -20,12 +20,23 @@ import EditRow from '../EditRow';
 import BulkActionBar from '../BulkActionBar';
 import Modal from '../Modal';
 import { Plus, Trash2 } from 'lucide-react';
-import { getAvailableCurrencies, getDefaultCurrency, type SplitType, MAX_COST_ENTRIES } from '@/store/types';
+import { getAvailableCurrencies, getDefaultCurrency, COST_ENTRY_TYPES, type CostLocation, type SplitType, type Stop, MAX_COST_ENTRIES } from '@/store/types';
+import { sanitizeLocation } from '@/components/CostLocationPicker';
+import { getStopLabels, isSameLocation, resolveCostLocation } from '@/store/tripRoute';
 import { getSaveFailureCopy, useToastStore } from '@/store/toastStore';
 import Select from '@/components/Select/Select';
 import { LedgerMark, LedgerEmptyArt } from '@/components/SectionArt';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
+
+const NO_STOPS: Stop[] = [];
+
+const FILTER_ALL = 'all';
+const FILTER_UNASSIGNED = 'unassigned';
+const FILTER_TRIP = 'trip';
+const FILTER_TRAVEL = 'travel';
+const FILTER_UNTYPED = 'none';
+const STOP_PREFIX = 'stop:';
 
 export default function CostLedger() {
   const { t } = useTranslation();
@@ -38,7 +49,9 @@ export default function CostLedger() {
   const deleteCosts = useTripStore((s) => s.deleteCosts);
   const reorderCosts = useTripStore((s) => s.reorderCosts);
   const bulkSetCurrency = useTripStore((s) => s.bulkSetCurrency);
+  const bulkSetLocation = useTripStore((s) => s.bulkSetLocation);
   const region = useTripStore((s) => s.region);
+  const stops = useTripStore((s) => s.stops) ?? NO_STOPS;
   const tripId = useTripStore((s) => s.tripId);
   const tripIdentityRevision = useTripStore((s) => s.tripIdentityRevision);
   const pushToast = useToastStore((s) => s.pushToast);
@@ -50,7 +63,14 @@ export default function CostLedger() {
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [bulkCurrency, setBulkCurrency] = useState('EUR');
   const [defaultEntryCurrency, setDefaultEntryCurrency] = useState(() => getDefaultCurrency(region));
+  // Session-only, like the default currency: the location new costs start with.
+  // Filters are view-only local state; an active filter shows a subset, so dragging is disabled.
+  const [locationFilter, setLocationFilter] = useState(FILTER_ALL);
+  const [typeFilter, setTypeFilter] = useState(FILTER_ALL);
+  const [lastLocation, setLastLocation] = useState<CostLocation | undefined>(undefined);
   const identityKey = `${tripId}:${tripIdentityRevision}`;
+  const locationIdentityKey = useRef(identityKey);
+  const filterIdentityKey = useRef(identityKey);
   const previousIdentityKey = useRef(identityKey);
   const previousRegion = useRef(region);
 
@@ -59,7 +79,97 @@ export default function CostLedger() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
+  // A stop filter whose stop was deleted falls back to All.
+  const effectiveLocationFilter =
+    locationFilter.startsWith(STOP_PREFIX) && !stops.some((stop) => stop.id === locationFilter.slice(STOP_PREFIX.length))
+      ? FILTER_ALL
+      : locationFilter;
+  const isFiltered = effectiveLocationFilter !== FILTER_ALL || typeFilter !== FILTER_ALL;
+
+  const visibleCosts = useMemo(() => {
+    if (!isFiltered) return costs;
+    return costs.filter((cost) => {
+      if (typeFilter === FILTER_UNTYPED) {
+        if (cost.type && COST_ENTRY_TYPES.some((entry) => entry.id === cost.type)) return false;
+      } else if (typeFilter !== FILTER_ALL && cost.type !== typeFilter) {
+        return false;
+      }
+      if (effectiveLocationFilter === FILTER_ALL) return true;
+      const resolved = resolveCostLocation(cost, stops);
+      if (effectiveLocationFilter === FILTER_UNASSIGNED) return resolved.kind === 'unassigned';
+      if (effectiveLocationFilter === FILTER_TRIP) return resolved.kind === 'trip';
+      if (effectiveLocationFilter === FILTER_TRAVEL) return resolved.kind === 'leg';
+      return resolved.kind === 'stop' && resolved.stop.id === effectiveLocationFilter.slice(STOP_PREFIX.length);
+    });
+  }, [costs, stops, isFiltered, effectiveLocationFilter, typeFilter]);
+
   const costIds = useMemo(() => costs.map((c) => c.id), [costs]);
+  const visibleIds = useMemo(() => visibleCosts.map((c) => c.id), [visibleCosts]);
+  // Bulk actions only ever touch selected costs that are currently visible.
+  const activeSelectedIds = useMemo(() => {
+    const visible = new Set(visibleIds);
+    return [...selectedIds].filter((id) => visible.has(id));
+  }, [selectedIds, visibleIds]);
+
+  const stopLabels = useMemo(() => getStopLabels(stops), [stops]);
+  const locationFilterOptions = useMemo(() => {
+    const options = [
+      { value: FILTER_ALL, label: t('filterAllLocations') },
+      { value: FILTER_UNASSIGNED, label: t('whereUnassigned') },
+      { value: FILTER_TRIP, label: t('whereWholeTrip') },
+      ...stops.map((stop) => ({ value: `${STOP_PREFIX}${stop.id}`, label: stopLabels.get(stop.id) ?? stop.label })),
+    ];
+    if (stops.length >= 2) options.push({ value: FILTER_TRAVEL, label: t('filterTravel') });
+    return options;
+  }, [stops, stopLabels, t]);
+  const typeFilterOptions = useMemo(
+    () => [
+      { value: FILTER_ALL, label: t('filterAllTypes') },
+      ...COST_ENTRY_TYPES.map((entry) => ({ value: entry.id, label: t(`costType_${entry.id}`, { defaultValue: entry.type_name }) })),
+      { value: FILTER_UNTYPED, label: t('filterUntyped') },
+    ],
+    [t]
+  );
+
+  // A selected cost that leaves the visible set (filtered out by an edit, undo, ...) is deselected,
+  // so it can't rejoin a later bulk action unseen. Keeps the same Set when nothing is pruned.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(visibleIds);
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visibleIds]);
+
+  const handleLocationFilterChange = useCallback((value: string) => {
+    setLocationFilter(value);
+    setSelectedIds(new Set());
+  }, []);
+  const handleTypeFilterChange = useCallback((value: string) => {
+    setTypeFilter(value);
+    setSelectedIds(new Set());
+  }, []);
+  const handleClearFilters = useCallback(() => {
+    setLocationFilter(FILTER_ALL);
+    setTypeFilter(FILTER_ALL);
+    setSelectedIds(new Set());
+  }, []);
+
+  // Reset filters when a different trip is loaded, and drop a stop filter whose stop is gone.
+  useEffect(() => {
+    if (filterIdentityKey.current === identityKey) return;
+    filterIdentityKey.current = identityKey;
+    setLocationFilter(FILTER_ALL);
+    setTypeFilter(FILTER_ALL);
+    setSelectedIds(new Set());
+  }, [identityKey]);
+  useEffect(() => {
+    if (effectiveLocationFilter !== locationFilter) {
+      setLocationFilter(FILTER_ALL);
+      setSelectedIds(new Set());
+    }
+  }, [effectiveLocationFilter, locationFilter]);
   const availableBulkCurrencies = useMemo(() => getAvailableCurrencies(region), [region]);
 
   useEffect(() => {
@@ -79,8 +189,19 @@ export default function CostLedger() {
     }
   }, [availableBulkCurrencies, bulkCurrency, defaultEntryCurrency, identityKey, region]);
 
+  useEffect(() => {
+    if (locationIdentityKey.current === identityKey) return;
+    locationIdentityKey.current = identityKey;
+    setLastLocation(undefined);
+  }, [identityKey]);
+
+  // Ignored when its stops no longer exist.
+  const defaultLocation = useMemo(() => sanitizeLocation(lastLocation, stops), [lastLocation, stops]);
+
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
+      // reorderCosts drops ids it is not given, so never reorder a filtered (partial) list.
+      if (isFiltered) return;
       const { active, over } = event;
       if (over && active.id !== over.id) {
         const oldIndex = costIds.indexOf(String(active.id));
@@ -91,7 +212,7 @@ export default function CostLedger() {
         reorderCosts(newOrder);
       }
     },
-    [costIds, reorderCosts]
+    [costIds, reorderCosts, isFiltered]
   );
 
   const toggleSelect = useCallback((id: string) => {
@@ -105,10 +226,20 @@ export default function CostLedger() {
 
   const handleBulkApply = useCallback(
     (currency: string) => {
-      bulkSetCurrency([...selectedIds], currency);
+      bulkSetCurrency(activeSelectedIds, currency);
       setSelectedIds(new Set());
     },
-    [selectedIds, bulkSetCurrency]
+    [activeSelectedIds, bulkSetCurrency]
+  );
+
+  const handleBulkApplyLocation = useCallback(
+    (location: CostLocation | undefined) => {
+      if (activeSelectedIds.length === 0) return;
+      bulkSetLocation(activeSelectedIds, location);
+      setLastLocation(location);
+      setSelectedIds(new Set());
+    },
+    [activeSelectedIds, bulkSetLocation]
   );
 
   const handleClearSelection = useCallback(() => {
@@ -116,13 +247,13 @@ export default function CostLedger() {
   }, []);
 
   const handleOpenBulkDelete = useCallback(() => {
-    if (selectedIds.size === 0) return;
+    if (activeSelectedIds.length === 0) return;
     setDeletingId(null);
     setIsBulkDeleteOpen(true);
-  }, [selectedIds]);
+  }, [activeSelectedIds]);
 
   const handleConfirmBulkDelete = useCallback(() => {
-    const idsToDelete = [...selectedIds];
+    const idsToDelete = activeSelectedIds;
     if (idsToDelete.length === 0) {
       setIsBulkDeleteOpen(false);
       return;
@@ -139,7 +270,7 @@ export default function CostLedger() {
     if (deletingId && idsToDelete.includes(deletingId)) {
       setDeletingId(null);
     }
-  }, [deleteCosts, deletingId, editingId, selectedIds]);
+  }, [deleteCosts, deletingId, editingId, activeSelectedIds]);
 
   const handleAddSave = useCallback(
     (data: {
@@ -150,9 +281,12 @@ export default function CostLedger() {
       splitType: SplitType;
       assignedCoupleIds: string[];
       type: string | null;
+      location?: CostLocation;
+      date?: string;
     }) => {
       try {
         addCost(data);
+        setLastLocation(data.location);
         setIsAdding(false);
       } catch (error) {
         const toast = getSaveFailureCopy(error, 'new');
@@ -183,10 +317,16 @@ export default function CostLedger() {
       splitType: SplitType;
       assignedCoupleIds: string[];
       type: string | null;
+      location?: CostLocation;
+      date?: string;
     }) => {
       if (editingId) {
         try {
-          editCost(editingId, data);
+          // Explicit undefined removes the location/date key (an omitted key would leave the old value).
+          const previous = costs.find((cost) => cost.id === editingId);
+          editCost(editingId, { ...data, location: data.location, date: data.date });
+          // Only a deliberate location change updates the default; renaming a cost must not.
+          if (!isSameLocation(previous?.location, data.location)) setLastLocation(data.location);
           setEditingId(null);
         } catch (error) {
           const toast = getSaveFailureCopy(error, 'edit');
@@ -194,7 +334,7 @@ export default function CostLedger() {
         }
       }
     },
-    [editingId, editCost, pushToast]
+    [editingId, editCost, pushToast, costs]
   );
 
   const costToDelete = costs.find((c) => c.id === deletingId);
@@ -208,7 +348,9 @@ export default function CostLedger() {
             <h2 id="cost-ledger-heading" className="card-title">{t('costLedger')}</h2>
             <span aria-hidden="true" style={{ color: 'var(--text-3)', fontWeight: 700 }}>·</span>
             <span style={{ fontSize: 11, color: 'var(--text-3)', fontWeight: 700 }}>
-              {t('entryCount', { count: costs.length })}
+              {isFiltered
+                ? t('filteredEntryCount', { shown: visibleCosts.length, total: costs.length })
+                : t('entryCount', { count: costs.length })}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -232,20 +374,61 @@ export default function CostLedger() {
         </div>
 
         <BulkActionBar
-          selectedCount={selectedIds.size}
+          selectedCount={activeSelectedIds.length}
           onApply={handleBulkApply}
           onDeleteSelected={handleOpenBulkDelete}
           onClear={handleClearSelection}
           bulkCurrency={bulkCurrency}
           onBulkCurrencyChange={setBulkCurrency}
           currencies={availableBulkCurrencies}
+          stops={stops}
+          onApplyLocation={handleBulkApplyLocation}
         />
+
+        {costs.length > 0 && (
+          <div className="ledger-filters" role="group" aria-label={t('ledgerFilters')}>
+            <div className="ledger-filter">
+              <label className="ledger-filter-label" htmlFor="ledger-filter-location">{t('filterLocation')}</label>
+              <Select
+                id="ledger-filter-location"
+                className="tool-input ledger-filter-select"
+                value={effectiveLocationFilter}
+                options={locationFilterOptions.map((option) => option.value)}
+                getOptionLabel={(value) => locationFilterOptions.find((option) => option.value === value)?.label ?? value}
+                onChange={handleLocationFilterChange}
+              />
+            </div>
+            <div className="ledger-filter">
+              <label className="ledger-filter-label" htmlFor="ledger-filter-type">{t('type')}</label>
+              <Select
+                id="ledger-filter-type"
+                className="tool-input ledger-filter-select"
+                value={typeFilter}
+                options={typeFilterOptions.map((option) => option.value)}
+                getOptionLabel={(value) => typeFilterOptions.find((option) => option.value === value)?.label ?? value}
+                onChange={handleTypeFilterChange}
+              />
+            </div>
+            {isFiltered && (
+              <button type="button" className="ledger-filter-clear" onClick={handleClearFilters}>
+                {t('clearFilters')}
+              </button>
+            )}
+          </div>
+        )}
 
         {costs.length === 0 && !isAdding && (
           <div className="empty-state ledger-empty-state" data-testid="ledger-empty-state">
             <div className="empty-state-icon"><LedgerEmptyArt /></div>
             <div className="empty-state-text">{t('ledgerEmptyTitle')}</div>
             <div className="empty-state-sub">{t('ledgerEmptyHelp')}</div>
+          </div>
+        )}
+        {costs.length > 0 && isFiltered && visibleCosts.length === 0 && (
+          <div className="empty-state ledger-empty-state" data-testid="ledger-filtered-empty-state">
+            <div className="empty-state-text">{t('filterNoMatchTitle')}</div>
+            <div className="empty-state-sub">{t('filterNoMatchHelp')}</div>
+            <button type="button" className="ledger-filter-clear" onClick={handleClearFilters}>{t('clearFilters')}</button>
           </div>
         )}
         <DndContext
@@ -271,8 +454,8 @@ export default function CostLedger() {
               </tr>
             </thead>
             <tbody>
-              <SortableContext items={costIds} strategy={verticalListSortingStrategy}>
-                {costs.map((cost) =>
+              <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
+                {visibleCosts.map((cost) =>
                   editingId === cost.id ? (
                     <EditRow
                       key={cost.id}
@@ -284,8 +467,11 @@ export default function CostLedger() {
                     <CostRow
                       key={cost.id}
                       cost={cost}
+                      stopLabels={stopLabels}
                       isSelected={selectedIds.has(cost.id)}
                       onToggleSelect={() => toggleSelect(cost.id)}
+                      onLocationChosen={setLastLocation}
+                      dragDisabled={isFiltered}
                       onEdit={() => setEditingId(cost.id)}
                       onDuplicate={() => handleDuplicate(cost.id)}
                       onDelete={() => {
@@ -300,6 +486,7 @@ export default function CostLedger() {
               {isAdding && (
                 <EditRow
                   defaultCurrency={defaultEntryCurrency}
+                  defaultLocation={defaultLocation}
                   onSave={handleAddSave}
                   onCancel={() => setIsAdding(false)}
                 />
@@ -342,11 +529,11 @@ export default function CostLedger() {
         />
       )}
 
-      {isBulkDeleteOpen && selectedIds.size > 0 && (
+      {isBulkDeleteOpen && activeSelectedIds.length > 0 && (
         <Modal
           icon={Trash2}
-          title={t('deleteSelectedCostsTitle', { count: selectedIds.size })}
-          body={t('deleteSelectedCostsBody', { count: selectedIds.size })}
+          title={t('deleteSelectedCostsTitle', { count: activeSelectedIds.length })}
+          body={t('deleteSelectedCostsBody', { count: activeSelectedIds.length })}
           confirmLabel={t('deleteSelected')}
           onConfirm={handleConfirmBulkDelete}
           onCancel={() => setIsBulkDeleteOpen(false)}

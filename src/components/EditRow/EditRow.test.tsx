@@ -56,6 +56,10 @@ const renderEditRow = (props?: Partial<React.ComponentProps<typeof EditRow>>) =>
 };
 
 describe('EditRow', () => {
+  it('lays the Where and Date fields out inline', () => {
+    const { container } = renderEditRow();
+    expect(container.querySelector('.edit-where > .cost-where.cost-where--inline')).not.toBeNull();
+  });
   it('programmatically labels every form control and names the split group', () => {
     renderEditRow();
 

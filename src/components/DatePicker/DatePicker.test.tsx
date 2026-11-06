@@ -138,3 +138,59 @@ describe('DatePicker calendar accessibility and navigation', () => {
     mobileNav.remove();
   });
 });
+
+describe('DatePicker trip range', () => {
+  const open = () => fireEvent.click(screen.getByRole('button', { name: 'Choose cost date' }));
+  const day = (n: number) => screen.getByRole('button', { name: new RegExp(`^[A-Za-z]+, [A-Za-z]+ ${n}, 2026`) });
+  it('marks the start, end and in-between days and keeps the selected day selected', () => {
+    render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={vi.fn()} rangeStart="2026-06-03" rangeEnd="2026-06-07" />);
+    open();
+    expect(day(2)).not.toHaveAttribute('data-range');
+    expect(day(3)).toHaveAttribute('data-range', 'start');
+    expect(day(4)).toHaveAttribute('data-range', 'in');
+    expect(day(5)).toHaveAttribute('data-range', 'in');
+    expect(day(5).closest('[role="gridcell"]')).toHaveAttribute('aria-selected', 'true');
+    expect(day(7)).toHaveAttribute('data-range', 'end');
+    expect(day(8)).not.toHaveAttribute('data-range');
+    expect(day(3).getAttribute('aria-label')).toMatch(/, trip start$/);
+    expect(day(7).getAttribute('aria-label')).toMatch(/, trip end$/);
+    expect(day(4).getAttribute('aria-label')).not.toMatch(/trip/);
+    expect(screen.getByText('Trip: Jun 3, 2026 – Jun 7, 2026')).toBeInTheDocument();
+  });
+  it('marks a single side and shows the one-sided legend', () => {
+    const { unmount } = render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={vi.fn()} rangeStart="2026-06-03" />);
+    open();
+    expect(day(3)).toHaveAttribute('data-range', 'only');
+    expect(day(4)).not.toHaveAttribute('data-range');
+    expect(screen.getByText('Trip starts Jun 3, 2026')).toBeInTheDocument();
+    unmount();
+    render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={vi.fn()} rangeEnd="2026-06-09" />);
+    open();
+    expect(day(9)).toHaveAttribute('data-range', 'only');
+    expect(screen.getByText('Trip ends Jun 9, 2026')).toBeInTheDocument();
+  });
+  it('shows no marks or legend without a range, and coexists with Today', () => {
+    const { unmount } = render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={vi.fn()} />);
+    open();
+    expect(document.querySelector('[data-range]')).toBeNull();
+    expect(screen.queryByText(/^Trip/)).not.toBeInTheDocument();
+    unmount();
+    render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={vi.fn()} rangeStart="2026-06-03" rangeEnd="2026-06-07" showToday />);
+    open();
+    expect(screen.getByText(/^Trip:/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Today' })).toBeInTheDocument();
+  });
+  it('opens on the range start month when empty, and keeps selection unrestricted', () => {
+    const onChange = vi.fn();
+    render(<DatePicker id="d" label="Cost date" value="" onChange={onChange} rangeStart="2031-03-10" rangeEnd="2031-03-20" />);
+    open();
+    expect(screen.getByRole('grid')).toHaveAttribute('aria-label', 'March 2031');
+    fireEvent.click(screen.getByRole('button', { name: /March 25, 2031/ }));
+    expect(onChange).toHaveBeenCalledWith('2031-03-25');
+  });
+  it('opens on the range end month when only an end exists', () => {
+    render(<DatePicker id="d" label="Cost date" value="" onChange={vi.fn()} rangeEnd="2031-08-10" />);
+    open();
+    expect(screen.getByRole('grid')).toHaveAttribute('aria-label', 'August 2031');
+  });
+});

@@ -2,8 +2,8 @@ import { useMemo, useState, useRef, useEffect } from 'react';
 import { useTripStore } from '@/store/tripStore';
 import { getEffectiveMarkup, getCostWithMarkup, validateCost } from '@/lib/calculations';
 import { createPortal } from 'react-dom';
-import { Pencil, Copy, Trash2, GripVertical, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
-import type { CostEntry, SplitType } from '@/store/types';
+import { MapPin, Pencil, Copy, Trash2, GripVertical, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import type { CostEntry, CostLocation, SplitType, Stop } from '@/store/types';
 import NumericInput from '@/components/NumericInput/NumericInput';
 import { getAvailableCurrencies, getColorThemeValue, COST_ENTRY_TYPES } from '@/store/types';
 import { useResolvedTheme } from '@/store/theme';
@@ -13,9 +13,14 @@ import SplitAssignmentModal from '../SplitAssignmentModal';
 import Tooltip from '@/components/Tooltip';
 import Select from '@/components/Select/Select';
 import CostTypePicker from '@/components/CostTypePicker/CostTypePicker';
+import CostLocationPicker, { describeLocation, formatCostDateRange } from '@/components/CostLocationPicker';
+import { AnchoredPopover } from '@/components/Popover';
+import { getEffectiveCostDate, getStopLabels, resolveCostLocation } from '@/store/tripRoute';
 import { useDraftStore } from '@/store/draftStore';
 import { useTranslation } from 'react-i18next';
 import { formatCurrency as formatLocaleCurrency, formatNumber } from '@/i18n/format';
+
+const NO_STOPS: Stop[] = [];
 
 interface CostRowProps {
   cost: CostEntry;
@@ -24,9 +29,15 @@ interface CostRowProps {
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Called when the location is changed from the row, so the ledger can remember it as the last used. */
+  onLocationChosen?: (location: CostLocation | undefined) => void;
+  /** True while the ledger is filtered: reordering a partial list could drop hidden costs. */
+  dragDisabled?: boolean;
+  /** Precomputed stop labels (from `getStopLabels(stops)`) so rows don't each rebuild them. */
+  stopLabels?: Map<string, string>;
 }
 
-export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDuplicate, onDelete }: CostRowProps) {
+export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDuplicate, onDelete, onLocationChosen, dragDisabled = false, stopLabels }: CostRowProps) {
   const { t } = useTranslation();
   const globalMarkup = useTripStore((s) => s.globalMarkup);
   const region = useTripStore((s) => s.region);
@@ -34,7 +45,11 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
   const couples = useTripStore((s) => s.couples);
   const editCost = useTripStore((s) => s.editCost);
   const addCouple = useTripStore((s) => s.addCouple);
+  const stops = useTripStore((s) => s.stops) ?? NO_STOPS;
 
+  const [wherePopoverOpen, setWherePopoverOpen] = useState(false);
+  const whereChipRef = useRef<HTMLButtonElement>(null);
+  const dateCalendarOpenRef = useRef(false);
   const [editingField, setEditingField] = useState<'name' | 'amount' | null>(null);
   const [editName, setEditName] = useState(cost.name);
   const [editAmount, setEditAmount] = useState(cost.value.toString());
@@ -67,7 +82,7 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: cost.id });
+  } = useSortable({ id: cost.id, disabled: dragDisabled });
 
   const typeEntry = COST_ENTRY_TYPES.find((t) => t.id === cost.type) ?? null;
   const splitOptionsId = `cost-${cost.id}-split-options`;
@@ -77,6 +92,22 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
     transition,
     opacity: isDragging ? 0.5 : 1,
     backgroundColor: typeEntry ? typeEntry.color + '20' : undefined,
+  };
+
+  const { whereLabel, whereDates, isUnassigned } = useMemo(() => {
+    const link = { location: cost.location, date: cost.date };
+    return {
+      whereLabel: describeLocation(link.location, stops, t, stopLabels ?? getStopLabels(stops)),
+      whereDates: formatCostDateRange(getEffectiveCostDate(link, stops)),
+      isUnassigned: resolveCostLocation(link, stops).kind === 'unassigned',
+    };
+  }, [cost.location, cost.date, stops, t, stopLabels]);
+  const whereChipLabel = t('costWhereFor', { name: cost.name, where: whereLabel, date: whereDates || t('costDateNone') });
+  const wherePopoverId = `cost-${cost.id}-where`;
+  // This popover's own date calendar is portalled to <body>, so focus moving into it must not dismiss this popover.
+  const closeWherePopover = () => {
+    if (dateCalendarOpenRef.current) return;
+    setWherePopoverOpen(false);
   };
 
   const effectiveMarkup = getEffectiveMarkup(cost, globalMarkup);
@@ -308,9 +339,10 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
     <tr ref={setNodeRef} style={style} className={isSelected ? 'sel' : ''}>
       <td>
         <span
-          className={`drag-h${isDragging ? ' dragging' : ''}`}
+          className={`drag-h${isDragging ? ' dragging' : ''}${dragDisabled ? ' is-disabled' : ''}`}
           {...attributes}
-          {...listeners}
+          {...(dragDisabled ? {} : listeners)}
+          aria-disabled={dragDisabled || undefined}
           aria-label={t('reorderCost', { name: cost.name })}
         >
           <GripVertical size={15} />
@@ -353,6 +385,46 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
           </Tooltip>
         </div>
         </div>
+        <button
+          ref={whereChipRef}
+          type="button"
+          className={`cost-where-chip${isUnassigned ? ' is-unassigned' : ''}`}
+          aria-haspopup="dialog"
+          aria-expanded={wherePopoverOpen}
+          aria-controls={wherePopoverId}
+          aria-label={whereChipLabel}
+          title={isUnassigned ? whereChipLabel : undefined}
+          onClick={() => setWherePopoverOpen((open) => !open)}
+        >
+          <MapPin size={11} aria-hidden="true" />
+          <span className="cost-where-chip-label">{whereLabel}</span>
+          {whereDates && <span className="cost-where-chip-date">{whereDates}</span>}
+        </button>
+        {typeof document !== 'undefined' && createPortal(
+          <AnchoredPopover
+            open={wherePopoverOpen}
+            onClose={closeWherePopover}
+            anchorRef={whereChipRef}
+            role="dialog"
+            id={wherePopoverId}
+            className="cost-where-popover"
+            aria-label={t('costWhereLabel', { name: cost.name })}
+          >
+            <CostLocationPicker
+              id={wherePopoverId}
+              stops={stops}
+              location={cost.location}
+              date={cost.date}
+              onLocationChange={(location) => {
+                editCost(cost.id, { location });
+                onLocationChosen?.(location);
+              }}
+              onDateChange={(date) => editCost(cost.id, { date })}
+              onDateCalendarOpenChange={(open) => { dateCalendarOpenRef.current = open; }}
+            />
+          </AnchoredPopover>,
+          document.body
+        )}
       </td>
       <td>
         <Select

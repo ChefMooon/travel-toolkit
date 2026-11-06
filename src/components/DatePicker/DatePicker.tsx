@@ -7,9 +7,9 @@ import NumericInput from '@/components/NumericInput/NumericInput';
 import { isInsideOwnedPortal, usePopoverPosition } from '@/components/Popover';
 import { isValidDateOnly } from './dateUtils';
 import { useTranslation } from 'react-i18next';
-import { activeLocale } from '@/i18n/format';
+import { activeLocale, formatDateOnly } from '@/i18n/format';
 
-type Props = { id: string; label: string; value: string; onChange: (value: string) => void; invalid?: boolean; describedBy?: string; showToday?: boolean };
+type Props = { id: string; label: string; value: string; onChange: (value: string) => void; invalid?: boolean; describedBy?: string; showToday?: boolean; onOpenChange?: (open: boolean) => void; rangeStart?: string; rangeEnd?: string };
 type View = { year: number; month: number };
 const hiddenPopupStyle: React.CSSProperties = { position: 'fixed', visibility: 'hidden' };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -25,8 +25,15 @@ const monthView = (view: View, amount: number) => {
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
 };
 
-export default function DatePicker({ id, label, value, onChange, invalid, describedBy, showToday = false }: Props) {
+export default function DatePicker({ id, label, value, onChange, invalid, describedBy, showToday = false, onOpenChange, rangeStart, rangeEnd }: Props) {
   const { t } = useTranslation();
+  const start = rangeStart && isValidDateOnly(rangeStart) ? rangeStart : '';
+  const end = rangeEnd && isValidDateOnly(rangeEnd) ? rangeEnd : '';
+  // A reversed pair is ignored rather than guessed at.
+  const reversed = !!start && !!end && start > end;
+  const markStart = reversed ? '' : start;
+  const markEnd = reversed ? '' : end;
+  const rangeAnchor = markStart || markEnd;
   const [open, setOpen] = useState(false);
   const initialDate = isValidDateOnly(value) ? new Date(`${value}T00:00:00Z`) : new Date();
   const [view, setView] = useState<View>(() => ({ year: isValidDateOnly(value) ? initialDate.getUTCFullYear() : initialDate.getFullYear(), month: isValidDateOnly(value) ? initialDate.getUTCMonth() : initialDate.getMonth() }));
@@ -38,6 +45,14 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
   const popup = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef(false);
+  const onOpenChangeRef = useRef(onOpenChange);
+  useEffect(() => { onOpenChangeRef.current = onOpenChange; });
+  // Declared before the focus effect so an owner sees the calendar as open before focus moves into it.
+  useEffect(() => {
+    if (!open) return;
+    onOpenChangeRef.current?.(true);
+    return () => onOpenChangeRef.current?.(false);
+  }, [open]);
   const keepHeaderFocus = useRef(false);
   const monthLabel = new Intl.DateTimeFormat(activeLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(dateAt(view.year, view.month, 1));
   const days = useMemo(() => {
@@ -120,6 +135,15 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
   const today = `${String(now.getFullYear()).padStart(4, '0')}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const monthNames = Array.from({ length: 12 }, (_, month) => new Intl.DateTimeFormat(activeLocale(), { month: 'long', timeZone: 'UTC' }).format(dateAt(2024, month, 1)));
   const weekdays = Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(activeLocale(), { weekday: 'narrow', timeZone: 'UTC' }).format(dateAt(2024, 0, day + 7)));
+  const rangeMark = (iso: string) => {
+    if (markStart && markEnd) return iso === markStart && iso === markEnd ? 'only' : iso === markStart ? 'start' : iso === markEnd ? 'end' : iso > markStart && iso < markEnd ? 'in' : undefined;
+    return iso === rangeAnchor ? 'only' : undefined;
+  };
+  const rangeFooter = markStart && markEnd
+    ? t('tripRangeBoth', { start: formatDateOnly(markStart, { dateStyle: 'medium' }), end: formatDateOnly(markEnd, { dateStyle: 'medium' }) })
+    : markStart ? t('tripRangeStarts', { date: formatDateOnly(markStart, { dateStyle: 'medium' }) })
+    : markEnd ? t('tripRangeEnds', { date: formatDateOnly(markEnd, { dateStyle: 'medium' }) }) : '';
+  const rangeSuffix = (iso: string) => (markStart && iso === markStart ? t('tripRangeStartSuffix') : markEnd && iso === markEnd ? t('tripRangeEndSuffix') : '');
   const formatHintId = `${id}-format-hint`;
   const describedByIds = [describedBy, formatHintId].filter(Boolean).join(' ');
   return <div className="date-picker" ref={root}>
@@ -128,7 +152,8 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
       <input ref={input} id={id} type="text" inputMode="numeric" autoComplete="off" placeholder={t('dateFormatPlaceholder')} aria-label={label} aria-invalid={invalid || undefined} aria-describedby={describedByIds} value={value} onChange={(event) => onChange(event.target.value)} />
       {value && <button type="button" className="date-picker-clear" aria-label={t('clearDate', { label: label.toLowerCase() })} onClick={() => { setOpen(false); onChange(''); input.current?.focus(); }}><X size={16} aria-hidden="true" /></button>}
       <button ref={trigger} type="button" className="date-picker-trigger" aria-label={t('chooseDate', { label: label.toLowerCase() })} aria-haspopup="dialog" aria-expanded={open} aria-controls={`${id}-calendar`} onClick={() => {
-        if (!open && isValidDateOnly(value)) { const date = new Date(`${value}T00:00:00Z`); const next = { year: date.getUTCFullYear(), month: date.getUTCMonth() }; setView(next); setFocusDay(Number(value.slice(-2))); }
+        if (!open && isValidDateOnly(value)) { const date = new Date(`${value}T00:00:00Z`); const next = { year: date.getUTCFullYear(), month: date.getUTCMonth() }; setView(next); setFocusDay(Number(value.slice(-2))); setYearDraft(String(next.year)); }
+        else if (!open && rangeAnchor) { const next = { year: Number(rangeAnchor.slice(0, 4)), month: Number(rangeAnchor.slice(5, 7)) - 1 }; setView(next); setYearDraft(String(next.year)); setFocusDay(Number(rangeAnchor.slice(-2))); }
         setOpen(!open);
       }}><CalendarDays size={18} aria-hidden="true" /></button>
     </div>
@@ -147,10 +172,11 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
       <div className="date-picker-grid" role="grid" aria-label={monthLabel} aria-rowcount={days.length / 7} ref={grid} onKeyDown={handleGridKey}>
         {Array.from({ length: days.length / 7 }, (_, row) => <div role="row" className="date-picker-row" key={row}>
           {days.slice(row * 7, row * 7 + 7).map((day, col) => <div role="gridcell" key={col} aria-selected={day ? value === fromParts(view.year, view.month + 1, day) : undefined}>
-            {day ? <button type="button" data-day={day} tabIndex={day === focusDay ? 0 : -1} aria-label={new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'full', timeZone: 'UTC' }).format(dateAt(view.year, view.month, day))} aria-current={fromParts(view.year, view.month + 1, day) === today ? 'date' : undefined} onFocus={() => setFocusDay(day)} onClick={() => choose(day)}>{day}</button> : null}
+            {day ? <button type="button" data-day={day} data-range={rangeMark(fromParts(view.year, view.month + 1, day))} tabIndex={day === focusDay ? 0 : -1} aria-label={new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'full', timeZone: 'UTC' }).format(dateAt(view.year, view.month, day)) + rangeSuffix(fromParts(view.year, view.month + 1, day))} aria-current={fromParts(view.year, view.month + 1, day) === today ? 'date' : undefined} onFocus={() => setFocusDay(day)} onClick={() => choose(day)}>{day}</button> : null}
           </div>)}
         </div>)}
       </div>
+      {rangeFooter && <div className="date-picker-range-legend">{rangeFooter}</div>}
       {showToday && <div className="date-picker-footer"><button type="button" className="date-picker-today" onClick={() => {
         const current = new Date();
         onChange(fromParts(current.getFullYear(), current.getMonth() + 1, current.getDate()));

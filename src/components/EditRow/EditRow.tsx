@@ -5,7 +5,8 @@ import { getAvailableCurrencies, getDefaultCurrency, getColorThemeValue, MAX_COS
 import Select from '@/components/Select/Select';
 import SegmentedControl from '@/components/SegmentedControl';
 import CostTypePicker from '@/components/CostTypePicker/CostTypePicker';
-import type { SplitType } from '@/store/types';
+import type { CostLocation, SplitType, Stop } from '@/store/types';
+import CostLocationPicker, { sanitizeLocation } from '@/components/CostLocationPicker';
 import { useResolvedTheme } from '@/store/theme';
 import SplitAssignmentModal from '../SplitAssignmentModal';
 import Tooltip from '@/components/Tooltip';
@@ -13,6 +14,8 @@ import { useDraftStore } from '@/store/draftStore';
 import NumericInput from '@/components/NumericInput/NumericInput';
 import { useTranslation } from 'react-i18next';
 import '@/i18n';
+
+const NO_STOPS: Stop[] = [];
 
 interface EditRowProps {
   initial?: {
@@ -24,8 +27,12 @@ interface EditRowProps {
     splitType: SplitType;
     assignedCoupleIds: string[];
     type?: string | null;
+    location?: CostLocation;
+    date?: string;
   };
   defaultCurrency?: string;
+  /** Starting location for a new cost (the ledger's last used). Ignored when editing. */
+  defaultLocation?: CostLocation;
   onSave: (data: {
     name: string;
     currency: string;
@@ -34,17 +41,22 @@ interface EditRowProps {
     splitType: SplitType;
     assignedCoupleIds: string[];
     type: string | null;
+    /** Omitted when the cost is not linked to the route. */
+    location?: CostLocation;
+    /** Omitted when the date is inherited from the route. */
+    date?: string;
   }) => void;
   onCancel: () => void;
 }
 
-export default function EditRow({ initial, defaultCurrency, onSave, onCancel }: EditRowProps) {
+export default function EditRow({ initial, defaultCurrency, defaultLocation, onSave, onCancel }: EditRowProps) {
   const { t } = useTranslation();
   const couples = useTripStore((s) => s.couples);
   const globalMarkup = useTripStore((s) => s.globalMarkup);
   const region = useTripStore((s) => s.region);
   const theme = useResolvedTheme();
   const addCouple = useTripStore((s) => s.addCouple);
+  const stops = useTripStore((s) => s.stops) ?? NO_STOPS;
   const pushToast = useToastStore((s) => s.pushToast);
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -63,6 +75,9 @@ export default function EditRow({ initial, defaultCurrency, onSave, onCancel }: 
   const [assignedCoupleIds, setAssignedCoupleIds] = useState<string[]>(
     initial?.assignedCoupleIds ?? []
   );
+  const initialLocation = sanitizeLocation(initial ? initial.location : defaultLocation, stops);
+  const [location, setLocation] = useState<CostLocation | undefined>(initialLocation);
+  const [date, setDate] = useState<string | undefined>(initial?.date);
   const [splitModalOpen, setSplitModalOpen] = useState(false);
   const [pendingSplitType, setPendingSplitType] = useState<Extract<SplitType, 'subset' | 'individual'> | null>(null);
   const [tempAssignedCouples, setTempAssignedCouples] = useState<string[]>([]);
@@ -70,7 +85,7 @@ export default function EditRow({ initial, defaultCurrency, onSave, onCancel }: 
   const [modalOriginAssignedCouples, setModalOriginAssignedCouples] = useState<string[]>([]);
   const fieldPrefix = initial?.id ? `edit-cost-${initial.id}` : 'new-cost-entry';
   const setDraft = useDraftStore((s) => s.setDraft);
-  const changed = name !== (initial?.name ?? '') || currency !== (initial?.currency ?? defaultCurrency ?? getDefaultCurrency(region)) || value !== (initial?.value?.toString() ?? '') || splitType !== (initial?.splitType ?? 'shared') || JSON.stringify(assignedCoupleIds) !== JSON.stringify(initial?.assignedCoupleIds ?? []) || type !== (initial?.type ?? null) || (!useGlobalMarkup && markupOverride !== String(initial?.markupOverride ?? globalMarkup));
+  const changed = name !== (initial?.name ?? '') || currency !== (initial?.currency ?? defaultCurrency ?? getDefaultCurrency(region)) || value !== (initial?.value?.toString() ?? '') || splitType !== (initial?.splitType ?? 'shared') || JSON.stringify(assignedCoupleIds) !== JSON.stringify(initial?.assignedCoupleIds ?? []) || type !== (initial?.type ?? null) || JSON.stringify(location ?? null) !== JSON.stringify(initialLocation ?? null) || (date ?? '') !== (initial?.date ?? '') || (!useGlobalMarkup && markupOverride !== String(initial?.markupOverride ?? globalMarkup));
   useEffect(() => { setDraft(fieldPrefix, changed); return () => setDraft(fieldPrefix, false); }, [changed, fieldPrefix, setDraft]);
   const assignedGroupNames = couples
     .filter((couple) => assignedCoupleIds.includes(couple.id))
@@ -134,8 +149,10 @@ export default function EditRow({ initial, defaultCurrency, onSave, onCancel }: 
       splitType,
       assignedCoupleIds: finalAssigned,
       type: type || null,
+      ...(location ? { location } : {}),
+      ...(date ? { date } : {}),
     });
-  }, [name, currency, value, useGlobalMarkup, markupOverride, splitType, assignedCoupleIds, type, onSave, pushToast, t]);
+  }, [name, currency, value, useGlobalMarkup, markupOverride, splitType, assignedCoupleIds, type, location, date, onSave, pushToast, t]);
 
   const openSplitModalFor = (nextSplitType: SplitType) => {
     if (nextSplitType === 'shared') {
@@ -322,6 +339,18 @@ export default function EditRow({ initial, defaultCurrency, onSave, onCancel }: 
               form
             />
           </div>
+        </div>
+
+        <div className="edit-where">
+          <CostLocationPicker
+            id={`${fieldPrefix}-loc`}
+            stops={stops}
+            location={location}
+            date={date}
+            onLocationChange={setLocation}
+            onDateChange={setDate}
+            inline
+          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10, gap: 8, flexWrap: 'wrap' }}>

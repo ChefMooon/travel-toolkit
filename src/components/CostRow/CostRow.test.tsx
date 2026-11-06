@@ -680,3 +680,34 @@ describe('CostRow - Who Field Clickability', () => {
     });
   });
 });
+
+describe('CostRow - Where popover and date calendars', () => {
+  const renderRow = () => render(
+    <table><tbody><CostRow cost={mockCostShared} isSelected={false} onToggleSelect={vi.fn()} onEdit={vi.fn()} onDuplicate={vi.fn()} onDelete={vi.fn()} /></tbody></table>,
+  );
+  const chip = () => screen.getByRole('button', { name: /^Location and date for Shared:/ });
+
+  it('ignores an unrelated date-picker popover elsewhere in the document when dismissing', () => {
+    const stray = document.createElement('div');
+    stray.className = 'date-picker-popover';
+    document.body.appendChild(stray);
+    try {
+      renderRow();
+      fireEvent.click(chip());
+      expect(chip()).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(screen.getByRole('dialog', { name: 'Location and date for Shared' }), { key: 'Escape' });
+      expect(chip()).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      stray.remove();
+    }
+  });
+
+  it('stays open while its own calendar is open', () => {
+    renderRow();
+    fireEvent.click(chip());
+    fireEvent.click(screen.getByRole('button', { name: 'Choose date' }));
+    const calendar = screen.getByRole('dialog', { name: /calendar/i });
+    fireEvent.keyDown(calendar, { key: 'Escape' });
+    expect(chip()).toHaveAttribute('aria-expanded', 'true');
+  });
+});
