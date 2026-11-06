@@ -1,4 +1,4 @@
-import type { ImportResult, ExportableSnapshot } from './types';
+import type { ImportResult, RawImport } from './types';
 import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY } from './constants';
 import { validateImportedSnapshot } from './validate';
 
@@ -25,7 +25,7 @@ export async function importWorkbook(file: File): Promise<ImportResult> {
     sheetNames.has(SHEET_COSTS) &&
     sheetNames.has(SHEET_PARTY);
 
-  let raw: Partial<ExportableSnapshot>;
+  let raw: RawImport;
 
   if (isThreeSheet) {
     const { parseThreeSheet } = await import('./threeSheetParser');
@@ -44,7 +44,8 @@ export async function importWorkbook(file: File): Promise<ImportResult> {
     raw = parseSingleSheet(firstSheet, XLSX);
   }
 
-  const snapshot = validateImportedSnapshot(raw, warnings);
+  const stats = { droppedLinkCount: 0 };
+  const snapshot = validateImportedSnapshot(raw, warnings, stats);
 
-  return { snapshot, warnings };
+  return { snapshot, warnings, droppedLinkCount: stats.droppedLinkCount };
 }

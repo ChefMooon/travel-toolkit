@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Couple, NonPayingTraveller, CostEntry, ExchangeRate, Region, TripSnapshot } from './types';
+import type { Couple, NonPayingTraveller, CostEntry, CostLocation, ExchangeRate, Region, Stop, TripSnapshot } from './types';
 import {
   MAX_GROUPS,
   MAX_KIDS_PER_GROUP,
@@ -8,13 +8,15 @@ import {
   MAX_TRIP_NAME_LENGTH,
   MAX_GROUP_NAME_LENGTH,
   MAX_COST_NAME_LENGTH,
+  MAX_STOPS,
 } from './types';
+import { isSameLocation, normalizeCostLinks, normalizeLocation, normalizeStops } from './tripRoute';
 import { useToastStore } from './toastStore';
 import i18n from '@/i18n';
 import { useSaveSlotStore } from './saveSlotStore';
 import { migrateLegacyThemePreferenceBeforeTripCleanup, useSettingsStore } from './settingsStore';
 import { getAvailableCurrencies, getDefaultCurrency, REGION_LIST } from './types';
-import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
+import { isValidDateOnly } from '@/lib/dateOnly';
 import { generateTripId } from './tripId';
 
 function generateId(): string {
@@ -42,6 +44,7 @@ interface TripStore {
   couples: Couple[];
   nonPayingTravellers: NonPayingTraveller[];
   costs: CostEntry[];
+  stops: Stop[];
   exchangeRates: ExchangeRate[];
   region: Region;
   tripStartDate: string;
@@ -84,6 +87,16 @@ interface TripStore {
   deleteCosts: (costIds: string[]) => void;
   reorderCosts: (orderedIds: string[]) => void;
   bulkSetCurrency: (costIds: string[], currency: string) => void;
+  /** Sets (or with undefined clears) the location of the given costs. Dangling locations are ignored. */
+  bulkSetLocation: (costIds: string[], location: CostLocation | undefined) => void;
+
+  // Stop (route) actions. Array order is route order.
+  /** Returns the new stop id, or null when the label is empty or the stop limit is reached. */
+  addStop: (stop: Omit<Stop, 'id'>) => string | null;
+  updateStop: (id: string, updates: Partial<Omit<Stop, 'id'>>) => void;
+  /** Removes the stop and demotes every cost referencing it to Unassigned, in one undo step. */
+  removeStop: (id: string) => void;
+  reorderStops: (orderedIds: string[]) => void;
 
   // Exchange rate actions
   setExchangeRate: (currency: string, rate: number) => void;
@@ -131,6 +144,7 @@ const initialState = {
   couples: [] as Couple[],
   nonPayingTravellers: [] as NonPayingTraveller[],
   costs: [] as CostEntry[],
+  stops: [] as Stop[],
   exchangeRates: [] as ExchangeRate[],
   tripIdentityRevision: 0,
   ...getNewTripDefaults(),
@@ -142,7 +156,7 @@ const initialState = {
   canRedo: false,
 };
 
-type HistorySnapshot = Pick<TripStore, 'tripId' | 'tripName' | 'globalMarkup' | 'couples' | 'nonPayingTravellers' | 'costs' | 'exchangeRates' | 'region' | 'targetCurrency' | 'tripStartDate' | 'tripEndDate'>;
+type HistorySnapshot = Pick<TripStore, 'tripId' | 'tripName' | 'globalMarkup' | 'couples' | 'nonPayingTravellers' | 'costs' | 'stops' | 'exchangeRates' | 'region' | 'targetCurrency' | 'tripStartDate' | 'tripEndDate'>;
 const HISTORY_LIMIT = 100;
 let past: HistorySnapshot[] = [];
 let future: HistorySnapshot[] = [];
@@ -158,7 +172,7 @@ export interface CleanBaselineToken {
 function snapshotOf(state: HistorySnapshot): HistorySnapshot {
   // Zustand actions replace arrays/objects instead of mutating them, so retaining
   // these references gives us cheap snapshots with structural sharing.
-  return { tripId: state.tripId, tripName: state.tripName, globalMarkup: state.globalMarkup, couples: state.couples, nonPayingTravellers: state.nonPayingTravellers, costs: state.costs, exchangeRates: state.exchangeRates, region: state.region, targetCurrency: state.targetCurrency, tripStartDate: state.tripStartDate, tripEndDate: state.tripEndDate };
+  return { tripId: state.tripId, tripName: state.tripName, globalMarkup: state.globalMarkup, couples: state.couples, nonPayingTravellers: state.nonPayingTravellers, costs: state.costs, stops: state.stops, exchangeRates: state.exchangeRates, region: state.region, targetCurrency: state.targetCurrency, tripStartDate: state.tripStartDate, tripEndDate: state.tripEndDate };
 }
 function sameOverrides(a: ExchangeRate[], b: ExchangeRate[]): boolean {
   const left = a.filter((rate) => rate.isOverridden);
@@ -170,7 +184,7 @@ function sameOverrides(a: ExchangeRate[], b: ExchangeRate[]): boolean {
 }
 function same(a: HistorySnapshot, b: HistorySnapshot): boolean {
   return a.tripId === b.tripId && a.tripName === b.tripName && a.globalMarkup === b.globalMarkup &&
-    sameArray(a.couples, b.couples) && sameArray(a.nonPayingTravellers, b.nonPayingTravellers) && sameArray(a.costs, b.costs) &&
+    sameArray(a.couples, b.couples) && sameArray(a.nonPayingTravellers, b.nonPayingTravellers) && sameArray(a.costs, b.costs) && sameArray(a.stops, b.stops) &&
     (a.exchangeRates === b.exchangeRates || sameOverrides(a.exchangeRates, b.exchangeRates)) &&
     a.region === b.region && a.targetCurrency === b.targetCurrency && a.tripStartDate === b.tripStartDate && a.tripEndDate === b.tripEndDate;
 }
@@ -364,7 +378,8 @@ export const useTripStore = create<TripStore>()(
             id: generateId(),
             sortOrder: state.costs.length,
           };
-          return { costs: [...state.costs, newCost], isDirty: true };
+          const [validated = newCost] = normalizeCostLinks([newCost], state.stops);
+          return { costs: [...state.costs, validated], isDirty: true };
         });
       },
 
@@ -400,18 +415,22 @@ export const useTripStore = create<TripStore>()(
       },
 
       editCost: (id, updates) =>
-        set((state) => ({
-          costs: state.costs.map((c) =>
-            c.id === id
-              ? {
-                  ...c,
-                  ...updates,
-                  ...(updates.name !== undefined ? { name: updates.name.slice(0, MAX_COST_NAME_LENGTH) } : {}),
-                }
-              : c
-          ),
-          isDirty: true,
-        })),
+        set((state) => {
+          const touchesLinks = 'location' in updates || 'date' in updates;
+          return {
+            costs: state.costs.map((c) => {
+              if (c.id !== id) return c;
+              const next: CostEntry = {
+                ...c,
+                ...updates,
+                ...(updates.name !== undefined ? { name: updates.name.slice(0, MAX_COST_NAME_LENGTH) } : {}),
+              };
+              // An explicit undefined (or a dangling/invalid value) removes the key instead of storing it.
+              return touchesLinks ? normalizeCostLinks([next], state.stops)[0]! : next;
+            }),
+            isDirty: true,
+          };
+        }),
 
       deleteCost: (id) =>
         set((state) => ({
@@ -441,6 +460,74 @@ export const useTripStore = create<TripStore>()(
             })
             .filter((c): c is CostEntry => c !== null);
           return { costs: reordered, isDirty: true };
+        }),
+
+      bulkSetLocation: (costIds, location) => {
+        const ids = new Set(costIds);
+        let next: CostLocation | undefined;
+        if (location !== undefined) {
+          // Validate/canonicalize through the same rules as persisted data; dangling targets are ignored.
+          next = normalizeLocation(location, get().stops);
+          if (!next) return;
+        }
+        set((state) => {
+          let changed = false;
+          const costs = state.costs.map((cost) => {
+            if (!ids.has(cost.id) || isSameLocation(cost.location, next)) return cost;
+            changed = true;
+            if (!next) {
+              const { location: removed, ...rest } = cost;
+              void removed;
+              return rest;
+            }
+            return { ...cost, location: { ...next } };
+          });
+          // Nothing to change: keep the state identical so there is no undo step or unsaved flag.
+          return changed ? { costs, isDirty: true } : state;
+        });
+      },
+
+      addStop: (stop) => {
+        if (get().stops.length >= MAX_STOPS) return null;
+        const id = generateId();
+        const [normalized] = normalizeStops([{ ...stop, id }]);
+        if (!normalized) return null;
+        set((state) => ({ stops: [...state.stops, normalized], isDirty: true }));
+        return id;
+      },
+
+      updateStop: (id, updates) => {
+        const existing = get().stops.find((stop) => stop.id === id);
+        if (!existing) return;
+        const [normalized] = normalizeStops([{ ...existing, ...updates, id }]);
+        if (!normalized) return; // empty label: keep the stop as is
+        set((state) => ({
+          stops: state.stops.map((stop) => (stop.id === id ? normalized : stop)),
+          isDirty: true,
+        }));
+      },
+
+      removeStop: (id) =>
+        set((state) => {
+          if (!state.stops.some((stop) => stop.id === id)) return state;
+          const stops = state.stops.filter((stop) => stop.id !== id);
+          return { stops, costs: normalizeCostLinks(state.costs, stops), isDirty: true };
+        }),
+
+      reorderStops: (orderedIds) =>
+        set((state) => {
+          const stopMap = new Map(state.stops.map((stop) => [stop.id, stop]));
+          const reordered: Stop[] = [];
+          for (const stopId of orderedIds) {
+            const stop = stopMap.get(stopId);
+            if (stop) {
+              reordered.push(stop);
+              stopMap.delete(stopId);
+            }
+          }
+          // Never drop stops: any not named keep their relative order at the end.
+          for (const stop of state.stops) if (stopMap.has(stop.id)) reordered.push(stop);
+          return { stops: reordered, isDirty: true };
         }),
 
       bulkSetCurrency: (costIds, currency) =>
@@ -506,6 +593,7 @@ export const useTripStore = create<TripStore>()(
           couples: state.couples,
           nonPayingTravellers: state.nonPayingTravellers,
           costs: state.costs,
+          stops: state.stops,
           exchangeRates: state.exchangeRates,
           region: state.region,
           targetCurrency: state.targetCurrency,
@@ -518,16 +606,23 @@ export const useTripStore = create<TripStore>()(
         if (get().dateDraftError) useToastStore.getState().pushToast({ type: 'warning', title: i18n.t('tripDateDraftDiscarded'), message: i18n.t('loadingTripReplacedDateDraft') });
         const sanitizedSnapshot = { ...snapshot, ...normalizeTripDates(snapshot.tripStartDate, snapshot.tripEndDate) } as TripSnapshot & { theme?: unknown };
         delete sanitizedSnapshot.theme;
+        // Always replace stops/costs with normalized values so a stale route never carries over.
+        const stops = normalizeStops(snapshot.stops);
+        const costs = normalizeCostLinks(Array.isArray(snapshot.costs) ? snapshot.costs : [], stops);
+        sanitizedSnapshot.costs = costs;
+        sanitizedSnapshot.stops = stops;
         past = []; future = [];
         suppressHistory = true;
         set({
           ...sanitizedSnapshot,
+          stops,
+          costs,
           dateDraftError: '',
           tripIdentityRevision: get().tripIdentityRevision + 1,
           isDirty: false,
         });
         suppressHistory = false;
-        past = []; future = []; baseline = snapshotOf({ ...sanitizedSnapshot, tripStartDate: sanitizedSnapshot.tripStartDate ?? '', tripEndDate: sanitizedSnapshot.tripEndDate ?? '' }); historyReady = true;
+        past = []; future = []; baseline = snapshotOf({ ...sanitizedSnapshot, stops, costs, tripStartDate: sanitizedSnapshot.tripStartDate ?? '', tripEndDate: sanitizedSnapshot.tripEndDate ?? '' }); historyReady = true;
         set({ canUndo: false, canRedo: false });
       },
 
@@ -570,9 +665,15 @@ export const useTripStore = create<TripStore>()(
           : {};
         const hadLegacyTheme = Object.prototype.hasOwnProperty.call(persisted, 'theme');
         delete persisted.theme;
+        const stops = normalizeStops(persisted.stops);
+        const costs = Array.isArray(persisted.costs)
+          ? normalizeCostLinks(persisted.costs as CostEntry[], stops)
+          : currentState.costs;
         return {
           ...currentState,
           ...persisted,
+          stops,
+          costs,
           ...normalizeTripDates(persisted.tripStartDate, persisted.tripEndDate),
           ...(hadLegacyTheme ? { isDirty: false } : {}),
         } as TripStore;
@@ -591,6 +692,7 @@ export const useTripStore = create<TripStore>()(
         couples: state.couples,
         nonPayingTravellers: state.nonPayingTravellers,
         costs: state.costs,
+        stops: state.stops,
         exchangeRates: state.exchangeRates,
         region: state.region,
         targetCurrency: state.targetCurrency,

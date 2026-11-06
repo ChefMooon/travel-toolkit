@@ -1,7 +1,9 @@
 import type { Couple, CostEntry, ExchangeRate, NonPayingTraveller, SplitType } from '@/store/types';
-import type { ExportableSnapshot } from './types';
+import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
 import {
   SS_COST_COL,
+  SS_COST_LINK_COL,
+  SS_STOPS_COL,
   SS_EXCHANGE_COL,
   SS_NPT_COL,
   SS_PARTY_COL,
@@ -16,7 +18,7 @@ import {
 export function parseSingleSheet(
   sheet: import('xlsx').WorkSheet,
   XLSX: typeof import('xlsx'),
-): Partial<ExportableSnapshot> {
+): RawImport {
   const aoa: (string | number | boolean | null | undefined)[][] = XLSX.utils.sheet_to_json(sheet, {
     header: 1,
     defval: null,
@@ -39,6 +41,7 @@ export function parseSingleSheet(
 
   // ── Cost ledger from L3 downward ──
   const costs: Partial<CostEntry>[] = [];
+  const rawCostLinks: RawCostLink[] = [];
   for (let r = SS_SECTION_DATA_START_ROW; r < aoa.length; r++) {
     const name = str(r, SS_COST_COL);
     if (!name) break; // end of cost data
@@ -59,6 +62,23 @@ export function parseSingleSheet(
       splitType: (str(r, SS_COST_COL + 4) || 'shared') as SplitType,
       assignedCoupleIds,
       type: str(r, SS_COST_COL + 6) || null,
+    });
+    rawCostLinks.push({ where: get(r, SS_COST_LINK_COL), dateCell: get(r, SS_COST_LINK_COL + 1) });
+  }
+
+  // ── Stops from AA3 downward (absent in older files) ──
+  const rawStops: RawStop[] = [];
+  for (let r = SS_SECTION_DATA_START_ROW; r < aoa.length; r++) {
+    const label = str(r, SS_STOPS_COL + 1).trim();
+    if (!label) break;
+    const n = get(r, SS_STOPS_COL);
+    const num = typeof n === 'number' ? n : Number(String(n ?? '').trim());
+    rawStops.push({
+      key: String(n ?? '').trim() !== '' && Number.isInteger(num) ? String(num) : String(rawStops.length + 1),
+      label,
+      code: str(r, SS_STOPS_COL + 2),
+      arrive: get(r, SS_STOPS_COL + 3),
+      depart: get(r, SS_STOPS_COL + 4),
     });
   }
 
@@ -112,5 +132,7 @@ export function parseSingleSheet(
     nonPayingTravellers: nonPayingTravellers as NonPayingTraveller[],
     costs: costs as CostEntry[],
     exchangeRates: exchangeRates as ExchangeRate[],
+    rawStops,
+    rawCostLinks,
   };
 }

@@ -11,7 +11,8 @@ import {
 } from './types';
 import { useToastStore } from './toastStore';
 import { generateUniqueTripId } from './tripId';
-import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
+import { normalizeCostLinks, normalizeStops } from './tripRoute';
+import { isValidDateOnly } from '@/lib/dateOnly';
 import i18n from '@/i18n';
 
 interface SaveSlotStore {
@@ -68,6 +69,12 @@ function sanitizeSnapshot(snapshot: TripSnapshot): TripSnapshot {
   const end = valid(sanitized.tripEndDate) ? sanitized.tripEndDate : '';
   sanitized.tripStartDate = end && (!start || end < start) ? '' : start;
   sanitized.tripEndDate = end && (!start || end < start) ? '' : end;
+  // Normalize links against the stop list, then re-add stops last so key order (and so the JSON
+  // comparison) is identical for old slots without stops and live snapshots.
+  const stops = normalizeStops(sanitized.stops);
+  if (Array.isArray(sanitized.costs)) sanitized.costs = normalizeCostLinks(sanitized.costs, stops);
+  delete sanitized.stops;
+  sanitized.stops = stops;
   return sanitized;
 }
 

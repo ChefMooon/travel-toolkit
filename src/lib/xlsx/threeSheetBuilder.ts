@@ -5,9 +5,13 @@ import {
   SHEET_SUMMARY,
   SHEET_COSTS,
   SHEET_PARTY,
+  SHEET_STOPS,
   COST_HEADERS,
+  COST_LINK_HEADERS,
+  STOP_HEADERS,
   EXCHANGE_RATE_HEADERS,
 } from './constants';
+import { formatWhere } from './costLinks';
 
 /**
  * Build a three-sheet workbook (v2 schema).
@@ -46,8 +50,9 @@ export function buildThreeSheet(
 
   // ── Costs sheet ──
   const costsAoa: (string | number)[][] = [
-    [...COST_HEADERS],
+    [...COST_HEADERS, ...COST_LINK_HEADERS],
   ];
+  const stops = snapshot.stops ?? [];
 
   for (const cost of snapshot.costs) {
     const coupleNames = cost.assignedCoupleIds
@@ -62,10 +67,21 @@ export function buildThreeSheet(
       cost.splitType,
       coupleNames,
       cost.type ?? '',
+      formatWhere(cost, stops),
+      cost.date ?? '',
     ] as (string | number)[]);
   }
 
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(costsAoa), SHEET_COSTS);
+
+  // ── Stops sheet (only when the trip has a route) ──
+  if (stops.length > 0) {
+    const stopsAoa: (string | number)[][] = [[...STOP_HEADERS]];
+    stops.forEach((stop, i) => {
+      stopsAoa.push([i + 1, stop.label, stop.code ?? '', stop.arriveDate ?? '', stop.departDate ?? '']);
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(stopsAoa), SHEET_STOPS);
+  }
 
   // ── Party sheet ──
   const partyAoa: (string | number)[][] = [

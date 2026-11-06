@@ -1,6 +1,6 @@
 import type { Couple, CostEntry, ExchangeRate, NonPayingTraveller, SplitType } from '@/store/types';
-import type { ExportableSnapshot } from './types';
-import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY } from './constants';
+import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
+import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY, SHEET_STOPS } from './constants';
 
 /**
  * Parse a three-sheet (v2) workbook into an ExportableSnapshot.
@@ -10,7 +10,7 @@ import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY } from './constants';
 export function parseThreeSheet(
   wb: import('xlsx').WorkBook,
   XLSX: typeof import('xlsx'),
-): Partial<ExportableSnapshot> {
+): RawImport {
   const toAoa = (name: string) => {
     const ws = wb.Sheets[name];
     if (!ws) return [];
@@ -23,6 +23,7 @@ export function parseThreeSheet(
   const summaryAoa = toAoa(SHEET_SUMMARY);
   const costsAoa = toAoa(SHEET_COSTS);
   const partyAoa = toAoa(SHEET_PARTY);
+  const stopsAoa = toAoa(SHEET_STOPS); // absent in older files
 
   const str = (aoa: typeof summaryAoa, r: number, c: number) => {
     const v = aoa[r]?.[c];
@@ -75,6 +76,7 @@ export function parseThreeSheet(
   // ── Costs sheet ──
   // Row 0 = headers, data from row 1
   const costs: Partial<CostEntry>[] = [];
+  const rawCostLinks: RawCostLink[] = [];
   for (let r = 1; r < costsAoa.length; r++) {
     const name = str(costsAoa, r, 0);
     if (!name) break;
@@ -92,6 +94,23 @@ export function parseThreeSheet(
       splitType: (str(costsAoa, r, 4) || 'shared') as SplitType,
       assignedCoupleIds,
       type: str(costsAoa, r, 6) || null,
+    });
+    rawCostLinks.push({ where: costsAoa[r]?.[7] ?? null, dateCell: costsAoa[r]?.[8] ?? null });
+  }
+
+  // ── Stops sheet ── (row 0 = headers; stops at the first empty label)
+  const rawStops: RawStop[] = [];
+  for (let r = 1; r < stopsAoa.length; r++) {
+    const label = str(stopsAoa, r, 1).trim();
+    if (!label) break;
+    const n = stopsAoa[r]?.[0];
+    const num = typeof n === 'number' ? n : Number(String(n ?? '').trim());
+    rawStops.push({
+      key: String(n ?? '').trim() !== '' && Number.isInteger(num) ? String(num) : String(r),
+      label,
+      code: str(stopsAoa, r, 2),
+      arrive: stopsAoa[r]?.[3] ?? null,
+      depart: stopsAoa[r]?.[4] ?? null,
     });
   }
 
@@ -146,5 +165,7 @@ export function parseThreeSheet(
     nonPayingTravellers: nonPayingTravellers as NonPayingTraveller[],
     costs: costs as CostEntry[],
     exchangeRates: exchangeRates as ExchangeRate[],
+    rawStops,
+    rawCostLinks,
   };
 }

@@ -282,5 +282,8 @@ describe('Trip limit constants', () => {
     expect(TRIP_LIMITS.MAX_TRIP_NAME_LENGTH).toBe(MAX_TRIP_NAME_LENGTH);
     expect(TRIP_LIMITS.MAX_GROUP_NAME_LENGTH).toBe(MAX_GROUP_NAME_LENGTH);
     expect(TRIP_LIMITS.MAX_COST_NAME_LENGTH).toBe(MAX_COST_NAME_LENGTH);
+    expect(TRIP_LIMITS.MAX_STOPS).toBe(30);
+    expect(TRIP_LIMITS.MAX_STOP_LABEL_LENGTH).toBe(60);
+    expect(TRIP_LIMITS.MAX_STOP_CODE_LENGTH).toBe(4);
   });
 });

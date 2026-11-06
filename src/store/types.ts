@@ -24,7 +24,24 @@ export interface CostEntry {
   assignedCoupleIds: string[];
   sortOrder: number;
   type?: string | null;
+  /** Where the cost happened. Absent = Unassigned (never null). */
+  location?: CostLocation;
+  /** Optional override date (YYYY-MM-DD); otherwise derived from the location. */
+  date?: string;
 }
+
+export interface Stop {
+  id: string;
+  label: string;
+  code?: string;
+  arriveDate?: string;
+  departDate?: string;
+}
+
+export type CostLocation =
+  | { kind: 'trip' }
+  | { kind: 'stop'; stopId: string }
+  | { kind: 'leg'; fromStopId: string; toStopId: string };
 
 export interface CostEntryType {
   id: string;
@@ -68,6 +85,47 @@ export interface CoupleSummary {
   targetCurrency: string;
 }
 
+/** Amount attributed to one group (couple); null when a needed exchange rate is missing. */
+export interface BreakdownGroupAmount {
+  coupleId: string;
+  coupleName: string;
+  amount: number | null;
+}
+
+/**
+ * One bucket of a cost breakdown, in the target currency. Carries no markup information; amounts
+ * already include markup.
+ */
+export interface BreakdownRow {
+  key: string;
+  kind: 'stop' | 'leg' | 'trip' | 'unassigned' | 'type';
+  stopId?: string;
+  stopIndex?: number;
+  fromStopId?: string;
+  toStopId?: string;
+  fromStopIndex?: number;
+  toStopIndex?: number;
+  /** Cost type id for kind 'type'; null for the untyped bucket. */
+  type?: string | null;
+  amount: number | null;
+  byGroup: BreakdownGroupAmount[];
+}
+
+export interface CostBreakdown {
+  /** Null when there are no groups or any needed exchange rate is missing. */
+  total: number | null;
+  currency: string;
+  byLocation: BreakdownRow[];
+  byType: BreakdownRow[];
+  /** Per-group totals; they sum to `total`. */
+  byGroup: BreakdownGroupAmount[];
+  /** Costs that no group could be allocated (excluded from every total). */
+  excludedCostIds: string[];
+  missingRateCurrencies: string[];
+  /** Included costs with no (or a dangling) location. */
+  unassignedCount: number;
+}
+
 export interface TripSnapshot {
   tripId: string;
   tripName: string;
@@ -75,6 +133,7 @@ export interface TripSnapshot {
   couples: Couple[];
   nonPayingTravellers: NonPayingTraveller[];
   costs: CostEntry[];
+  stops?: Stop[];
   exchangeRates: ExchangeRate[];
   region: Region;
   tripStartDate?: string;
@@ -134,6 +193,9 @@ export const MAX_GROUP_NAME_LENGTH = 50;
 export const MAX_COST_NAME_LENGTH = 200;
 export const MAX_SAVE_SLOTS = 3;
 export const MAX_SLOT_LABEL_LENGTH = 30;
+export const MAX_STOPS = 30;
+export const MAX_STOP_LABEL_LENGTH = 60;
+export const MAX_STOP_CODE_LENGTH = 4;
 export const SAVE_SLOT_SCHEMA_VERSION = 1;
 
 export const TRIP_LIMITS = {
@@ -143,6 +205,9 @@ export const TRIP_LIMITS = {
   MAX_TRIP_NAME_LENGTH,
   MAX_GROUP_NAME_LENGTH,
   MAX_COST_NAME_LENGTH,
+  MAX_STOPS,
+  MAX_STOP_LABEL_LENGTH,
+  MAX_STOP_CODE_LENGTH,
 } as const;
 
 export function getDefaultSlotLabel(slotIndex: number): string {

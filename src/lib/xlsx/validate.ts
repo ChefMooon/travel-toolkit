@@ -1,4 +1,4 @@
-import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
+import { isValidDateOnly } from '@/lib/dateOnly';
 import type {
   Couple,
   NonPayingTraveller,
@@ -6,8 +6,12 @@ import type {
   ExchangeRate,
   Region,
   SplitType,
+  Stop,
 } from '@/store/types';
 import {
+  MAX_STOPS,
+  MAX_STOP_LABEL_LENGTH,
+  MAX_STOP_CODE_LENGTH,
   MAX_GROUPS,
   MAX_COST_ENTRIES,
   MAX_KIDS_PER_GROUP,
@@ -17,15 +21,19 @@ import {
   CURRENCIES,
   REGION_LIST,
 } from '@/store/types';
-import type { ExportableSnapshot } from './types';
+import type { CostLocation } from '@/store/types';
+import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
+import { parseDateCell } from './dateCell';
+import { parseWhere } from './costLinks';
 
 const VALID_CURRENCIES = new Set(CURRENCIES);
 const VALID_REGIONS = new Set<string>(REGION_LIST);
 const VALID_SPLIT_TYPES = new Set<string>(['shared', 'subset', 'individual']);
 
 export function validateImportedSnapshot(
-  raw: Partial<ExportableSnapshot>,
+  raw: RawImport,
   warnings: string[],
+  stats?: { droppedLinkCount: number },
 ): ExportableSnapshot {
   const tripId = validateTripId(raw.tripId);
   const tripName = clampString(raw.tripName ?? 'Imported Trip', MAX_TRIP_NAME_LENGTH);
@@ -57,8 +65,18 @@ export function validateImportedSnapshot(
   // Non-paying travellers
   const nonPayingTravellers = validateNPTs(raw.nonPayingTravellers ?? [], couples, coupleNameToId, warnings);
 
+  // Stops (before costs, so Where cells can resolve)
+  const { stops, keyToId } = validateStops(raw.rawStops ?? [], warnings);
+
   // Costs
-  const costs = validateCosts(raw.costs ?? [], coupleNameToId, warnings);
+  const costs = validateCosts(
+    raw.costs ?? [],
+    coupleNameToId,
+    warnings,
+    raw.rawCostLinks ?? [],
+    keyToId,
+    stats,
+  );
   if (costs.length > MAX_COST_ENTRIES) {
     warnings.push(`Costs truncated to ${MAX_COST_ENTRIES} entries.`);
     costs.length = MAX_COST_ENTRIES;
@@ -74,6 +92,7 @@ export function validateImportedSnapshot(
     couples,
     nonPayingTravellers,
     costs,
+    stops,
     exchangeRates,
     region,
     targetCurrency,
@@ -201,14 +220,68 @@ function validateNPTs(
   return result;
 }
 
+function validateStops(
+  raw: RawStop[],
+  warnings: string[],
+): { stops: Stop[]; keyToId: Map<string, string> } {
+  const stops: Stop[] = [];
+  const keyToId = new Map<string, string>();
+
+  for (const r of raw) {
+    if (stops.length >= MAX_STOPS) {
+      warnings.push(`Stops truncated to ${MAX_STOPS}.`);
+      break;
+    }
+    const label = String(r.label ?? '').trim().slice(0, MAX_STOP_LABEL_LENGTH).trim();
+    if (!label) continue;
+    const stop: Stop = { id: nextId(), label };
+    const code = String(r.code ?? '').trim().slice(0, MAX_STOP_CODE_LENGTH);
+    if (code) stop.code = code;
+    const arrive = parseDateCell(r.arrive);
+    const depart = parseDateCell(r.depart);
+    if (arrive) stop.arriveDate = arrive;
+    if (depart) stop.departDate = depart;
+    if (arrive === null || depart === null) warnings.push(`Stop "${label}": invalid date omitted.`);
+
+    if (keyToId.has(r.key)) {
+      warnings.push(`Duplicate stop number "${r.key}"; links use the first one.`);
+    } else {
+      keyToId.set(r.key, stop.id);
+    }
+    stops.push(stop);
+  }
+
+  return { stops, keyToId };
+}
+
+/** Resolves a raw `Where` cell; null means it could not be resolved (counted and warned by caller). */
+function resolveWhere(rawWhere: unknown, keyToId: Map<string, string>): CostLocation | null | undefined {
+  const parsed = parseWhere(rawWhere);
+  if (parsed.kind === 'blank') return undefined;
+  if (parsed.kind === 'trip') return { kind: 'trip' };
+  if (parsed.kind === 'stop') {
+    const stopId = keyToId.get(parsed.key);
+    return stopId ? { kind: 'stop', stopId } : null;
+  }
+  if (parsed.kind === 'leg') {
+    const fromStopId = keyToId.get(parsed.fromKey);
+    const toStopId = keyToId.get(parsed.toKey);
+    return fromStopId && toStopId && fromStopId !== toStopId ? { kind: 'leg', fromStopId, toStopId } : null;
+  }
+  return null;
+}
+
 function validateCosts(
   raw: Partial<CostEntry>[],
   nameToId: Map<string, string>,
   warnings: string[],
+  rawLinks: RawCostLink[] = [],
+  keyToId: Map<string, string> = new Map(),
+  stats?: { droppedLinkCount: number },
 ): CostEntry[] {
   const result: CostEntry[] = [];
 
-  for (const c of raw) {
+  for (const [index, c] of raw.entries()) {
     const name = clampString(String(c.name ?? 'Cost'), MAX_COST_NAME_LENGTH).trim() || 'Cost';
     const currency = validateCurrency(c.currency, 'USD');
     const value = clampNumber(c.value, 0, 999_999_999, 0);
@@ -229,7 +302,7 @@ function validateCosts(
       }
     }
 
-    result.push({
+    const entry: CostEntry = {
       id: nextId(),
       name,
       currency,
@@ -239,7 +312,23 @@ function validateCosts(
       assignedCoupleIds,
       sortOrder: result.length,
       type,
-    });
+    };
+
+    const link = rawLinks[index];
+    if (link) {
+      const location = resolveWhere(link.where, keyToId);
+      if (location) {
+        entry.location = location;
+      } else if (location === null) {
+        warnings.push(`Cost "${name}": unresolved location "${String(link.where).trim()}" left unassigned.`);
+        if (stats) stats.droppedLinkCount += 1;
+      }
+      const date = parseDateCell(link.dateCell);
+      if (date) entry.date = date;
+      else if (date === null) warnings.push(`Cost "${name}": invalid date omitted.`);
+    }
+
+    result.push(entry);
   }
 
   return result;

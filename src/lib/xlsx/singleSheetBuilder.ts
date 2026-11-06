@@ -1,10 +1,15 @@
 import type { WorkBook } from 'xlsx';
 import type { ExportableSnapshot } from './types';
 import { XLSX_SCHEMA_VERSION } from './types';
+import { formatWhere } from './costLinks';
 import {
   COST_HEADERS,
+  COST_LINK_HEADERS,
+  STOP_HEADERS,
   EXCHANGE_RATE_HEADERS,
   SS_COST_COL,
+  SS_COST_LINK_COL,
+  SS_STOPS_COL,
   SS_EXCHANGE_COL,
   SS_NPT_COL,
   SS_PARTY_COL,
@@ -40,6 +45,9 @@ import {
  *   T1           : "Exchange Rates"
  *   T2:V2        : exchange headers
  *   T3+          : rate rows
+ *
+ *   X1:Y2        : "Cost Links" (Where, Date); rows align with the ledger
+ *   AA1:AE2      : "Stops" (Stop #, Label, Code, Arrive, Depart)
  */
 export function buildSingleSheet(
   snapshot: ExportableSnapshot,
@@ -123,6 +131,44 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_COST_COL + 6] = cost.type ?? '';
   }
   maxCol = Math.max(maxCol, SS_COST_COL + COST_HEADERS.length - 1);
+
+  // ── Cost Links region at X1 (rows align with the ledger) ──
+  const stops = snapshot.stops ?? [];
+  if (snapshot.costs.some((cost) => cost.location || cost.date)) {
+    ensureRow(rows, SS_SECTION_LABEL_ROW);
+    rows[SS_SECTION_LABEL_ROW]![SS_COST_LINK_COL] = 'Cost Links';
+    ensureRow(rows, SS_SECTION_HEADER_ROW);
+    rows[SS_SECTION_HEADER_ROW]![SS_COST_LINK_COL] = COST_LINK_HEADERS[0];
+    rows[SS_SECTION_HEADER_ROW]![SS_COST_LINK_COL + 1] = COST_LINK_HEADERS[1];
+    for (let i = 0; i < snapshot.costs.length; i++) {
+      const cost = snapshot.costs[i]!;
+      const rowIdx = SS_SECTION_DATA_START_ROW + i;
+      ensureRow(rows, rowIdx);
+      rows[rowIdx]![SS_COST_LINK_COL] = formatWhere(cost, stops);
+      rows[rowIdx]![SS_COST_LINK_COL + 1] = cost.date ?? '';
+    }
+    maxCol = Math.max(maxCol, SS_COST_LINK_COL + 1);
+  }
+
+  // ── Stops region at AA1 ──
+  if (stops.length > 0) {
+    ensureRow(rows, SS_SECTION_LABEL_ROW);
+    rows[SS_SECTION_LABEL_ROW]![SS_STOPS_COL] = 'Stops';
+    ensureRow(rows, SS_SECTION_HEADER_ROW);
+    for (let c = 0; c < STOP_HEADERS.length; c++) {
+      rows[SS_SECTION_HEADER_ROW]![SS_STOPS_COL + c] = STOP_HEADERS[c]!;
+    }
+    stops.forEach((stop, i) => {
+      const rowIdx = SS_SECTION_DATA_START_ROW + i;
+      ensureRow(rows, rowIdx);
+      rows[rowIdx]![SS_STOPS_COL] = i + 1;
+      rows[rowIdx]![SS_STOPS_COL + 1] = stop.label;
+      rows[rowIdx]![SS_STOPS_COL + 2] = stop.code ?? '';
+      rows[rowIdx]![SS_STOPS_COL + 3] = stop.arriveDate ?? '';
+      rows[rowIdx]![SS_STOPS_COL + 4] = stop.departDate ?? '';
+    });
+    maxCol = Math.max(maxCol, SS_STOPS_COL + 4);
+  }
 
   // ── Exchange Rates region at T1 ──
   ensureRow(rows, SS_SECTION_LABEL_ROW);

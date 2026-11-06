@@ -214,7 +214,7 @@ describe('TripToolbar', () => {
       (selector: (state: typeof mockToastStoreState) => unknown) => selector(mockToastStoreState)
     );
 
-    vi.mocked(importWorkbook).mockResolvedValue({ snapshot: importedSnapshot, warnings: [] });
+    vi.mocked(importWorkbook).mockResolvedValue({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 });
   });
 
   it('shows translated trip controls in French', async () => {

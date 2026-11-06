@@ -54,7 +54,7 @@ export function useImportTrip({ cancelSaveContinuation }: UseImportTripOptions) 
       setIsImporting(true);
       try {
         const { importWorkbook } = await import('@/lib/xlsx/importWorkbook');
-        const { snapshot: exportable, warnings } = await importWorkbook(file);
+        const { snapshot: exportable, warnings, droppedLinkCount } = await importWorkbook(file);
         const adjusted = applyImportRateMode(exportable, mode);
 
         cancelSaveContinuation();
@@ -72,7 +72,10 @@ export function useImportTrip({ cancelSaveContinuation }: UseImportTripOptions) 
           pushToast({
             type: 'warning',
             title: t('importedWithWarnings'),
-            message: t('importWarningsDetails'),
+            message:
+              droppedLinkCount > 0
+                ? t('importLinksDropped', { count: droppedLinkCount })
+                : t('importWarningsDetails'),
           });
         } else {
           pushToast({

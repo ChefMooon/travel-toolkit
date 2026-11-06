@@ -60,7 +60,7 @@ const otherSnapshot: TripSnapshot = {
   tripName: 'Other trip',
 };
 
-const sanitized = (snapshot: TripSnapshot) => ({ ...snapshot, tripStartDate: '', tripEndDate: '' });
+const sanitized = (snapshot: TripSnapshot) => ({ ...snapshot, tripStartDate: '', tripEndDate: '', stops: snapshot.stops ?? [] });
 
 function card(slotIndex: number) {
   const element = document.querySelector<HTMLElement>(`[data-slot-index="${slotIndex}"]`);
@@ -109,7 +109,7 @@ describe('SaveDataPanel', () => {
     useTripStore.setState({ dateDraftError: '' });
     useToastStore.getState().clearToasts();
     vi.mocked(importWorkbook).mockReset();
-    vi.mocked(importWorkbook).mockResolvedValue({ snapshot: importedSnapshot, warnings: [] });
+    vi.mocked(importWorkbook).mockResolvedValue({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 });
     vi.mocked(exportWorkbook).mockReset();
     vi.mocked(exportWorkbook).mockResolvedValue(undefined);
   });
@@ -1130,6 +1130,7 @@ describe('SaveDataPanel', () => {
       vi.mocked(importWorkbook).mockResolvedValue({
         snapshot: { ...importedSnapshot, exchangeRates: [{ currency: 'EUR', rateToUSD: 1.1, isOverridden: true }] },
         warnings: [],
+        droppedLinkCount: 0,
       });
       renderPanel();
       pickFile('lisbon.xlsx');
@@ -1188,7 +1189,7 @@ describe('SaveDataPanel', () => {
       expect(footerImport).toHaveAttribute('aria-busy', 'true');
       fireEvent.click(confirm);
 
-      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [] }); });
+      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 }); });
 
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import trip from file?' })).not.toBeInTheDocument());
       expect(importWorkbook).toHaveBeenCalledTimes(1);
@@ -1211,7 +1212,7 @@ describe('SaveDataPanel', () => {
       fireEvent.keyDown(confirmation, { key: 'Tab' });
       expect(confirmation).toHaveFocus();
 
-      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [] }); });
+      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 }); });
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import trip from file?' })).not.toBeInTheDocument());
     });
 
@@ -1227,7 +1228,7 @@ describe('SaveDataPanel', () => {
       act(() => {
         expect(useSaveSlotStore.getState().saveToSlot(2, { ...importedSnapshot, tripName: 'Older import' })).toBe(true);
       });
-      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [] }); });
+      await act(async () => { finish({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 }); });
 
       await waitFor(() => expect(useTripStore.getState().tripId).toBe(importedSnapshot.tripId));
       expect(shouldConfirmFirstSave(importedSnapshot.tripId)).toBe(true);

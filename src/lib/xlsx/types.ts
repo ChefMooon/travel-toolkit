@@ -21,7 +21,29 @@ export interface ExportOptions {
 
 export type ExportableSnapshot = TripSnapshot;
 
+/** A stop row as read from a workbook; `key` is what `Where` cells refer to. */
+export interface RawStop {
+  key: string;
+  label: string;
+  code: string;
+  arrive: unknown;
+  depart: unknown;
+}
+
+/** Raw `Where` and `Date` cells for one cost row (parallel to the parsed costs). */
+export interface RawCostLink {
+  where: unknown;
+  dateCell: unknown;
+}
+
+export type RawImport = Partial<ExportableSnapshot> & {
+  rawStops?: RawStop[];
+  rawCostLinks?: RawCostLink[];
+};
+
 export interface ImportResult {
   snapshot: ExportableSnapshot;
   warnings: string[];
+  /** Cost links that could not be resolved and became Unassigned. */
+  droppedLinkCount: number;
 }
