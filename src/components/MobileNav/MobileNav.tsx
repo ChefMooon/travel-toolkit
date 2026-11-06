@@ -1,4 +1,4 @@
-import { Users, Receipt, BarChart2 } from 'lucide-react';
+import { MapPin, Receipt, BarChart2 } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -72,8 +72,8 @@ export default function MobileNav({ activeTab, onChange }: MobileNavProps) {
           aria-controls={panelIds.party}
           tabIndex={activeTab === 'party' ? 0 : -1}
         >
-          <Users size={20} aria-hidden="true" />
-          <span>{t('tabParty')}</span>
+          <MapPin size={20} aria-hidden="true" />
+          <span>{t('tabTrip')}</span>
         </button>
         <button
           ref={(node) => { tabRefs.current.costs = node; }}

@@ -9,7 +9,7 @@ describe('MobileNav', () => {
   it('FE-NAV-001 renders named tabs with stable panel relationships and roving focus', () => {
     render(<MobileNav activeTab="party" onChange={vi.fn()} />);
 
-    const partyTab = screen.getByRole('tab', { name: 'Party' });
+    const partyTab = screen.getByRole('tab', { name: 'Trip' });
     const costsTab = screen.getByRole('tab', { name: 'Costs' });
     const summaryTab = screen.getByRole('tab', { name: 'Summary' });
 
@@ -25,7 +25,7 @@ describe('MobileNav', () => {
 
     expect(screen.getByRole('tab', { name: 'Summary' })).toHaveClass('active');
     expect(screen.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Trip' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('FE-NAV-003 emits onChange when a tab is clicked', () => {
@@ -44,7 +44,7 @@ describe('MobileNav', () => {
     render(<MobileNav activeTab="costs" onChange={onChange} />);
 
     const costsTab = screen.getByRole('tab', { name: 'Costs' });
-    const partyTab = screen.getByRole('tab', { name: 'Party' });
+    const partyTab = screen.getByRole('tab', { name: 'Trip' });
     const summaryTab = screen.getByRole('tab', { name: 'Summary' });
 
     costsTab.focus();

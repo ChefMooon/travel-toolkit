@@ -14,6 +14,7 @@ This project does not use a project-owned backend or database. All runtime data 
 | Destination search | Open-Meteo geocoding API | External HTTP API | Forecast destination search in [src/features/forecast/forecastData.ts](../src/features/forecast/forecastData.ts) | Called with the user’s search query to resolve candidate destinations, coordinates, timezone, and population. |
 | Climate summary | Open-Meteo climate API | External HTTP API | Forecast climate lookup in [src/features/forecast/forecastData.ts](../src/features/forecast/forecastData.ts) | Called with destination coordinates and the selected date range. The implementation requests daily climate variables and averages them across matching month/day windows. |
 | Forecast events | Checked-in event list generated from an external CSV source | Local generated dataset | Forecast event overlay in [src/features/forecast/forecastEvents.ts](../src/features/forecast/forecastEvents.ts) | Runtime code filters the generated event list by destination and date range. The source sheet is synced by [scripts/sync-forecast-events.mjs](../scripts/sync-forecast-events.mjs). |
+| Airports and cities | Checked-in airport list generated from OurAirports `airports.csv` | Local generated dataset | Trip route stop suggestions in [src/features/trip/airportSearch.ts](../src/features/trip/airportSearch.ts) | Loaded lazily via dynamic `import()` on first focus of the stop name input; search is local with no runtime network calls. Synced manually by [scripts/sync-airports.mjs](../scripts/sync-airports.mjs) (`npm run sync:airports`). |
 | Trip state | Browser `localStorage` via Zustand `persist` | Browser storage | [src/store/tripStore.ts](../src/store/tripStore.ts) | Persists trip name, markup, couples, costs, exchange rates, theme, region, and `targetCurrency` under `travel-toolkit-trip-data`. `isOverridden` flag on exchange rate entries is backward-compatible with existing persisted data. |
 | Timezone state | Browser `localStorage` via Zustand `persist` | Browser storage | [src/store/timezoneStore.ts](../src/store/timezoneStore.ts) | Persists the local timezone preference and tracked timezone cards under `travel-toolkit-timezone-data`. |
 
@@ -91,6 +92,13 @@ The rationale for using a generated snapshot instead of fetching the sheet at ru
 - The spreadsheet columns must be ordered as: ID, Name, Location Key, Start Date, End Date, Year, Description, Type.
 - Events with the same ID can appear in multiple years; runtime matching prefers a year-specific row and falls back to the widest date range.
 
+### Airports (OurAirports)
+
+- Source: OurAirports open data, `airports.csv` from https://github.com/davidmegginson/ourairports-data (see https://ourairports.com/data/)
+- License: public domain. The data page states "All data is released to the Public Domain, and comes with no guarantee of accuracy or fitness for use." and the repository's LICENSE is the Unlicense ("This is free and unencumbered software released into the public domain.")
+- Only records with a 3-letter IATA code and type `large_airport`, `medium_airport` or `small_airport` are kept (no heliports, closed sites or code-less records); output is [src/features/trip/airports.generated.ts](../src/features/trip/airports.generated.ts)
+- Regenerate manually with `npm run sync:airports`; there is no CI job for it
+
 ## Browser and Runtime APIs
 
 ### Timezone and date APIs
@@ -108,6 +116,7 @@ The rationale for using a generated snapshot instead of fetching the sheet at ru
 
 - The currency converter uses the browser `fetch` API for Frankfurter v2 requests in [src/features/currency/currencyData.ts](../src/features/currency/currencyData.ts)
 - The forecast tool uses the browser `fetch` API for Open-Meteo requests in [src/features/forecast/forecastData.ts](../src/features/forecast/forecastData.ts)
+- The airports sync script uses Node’s built-in `fetch` to download the OurAirports CSV in [scripts/sync-airports.mjs](../scripts/sync-airports.mjs); the app itself makes no airport network requests
 - The forecast sync script uses Node’s built-in `fetch` to download the CSV source in [scripts/sync-forecast-events.mjs](../scripts/sync-forecast-events.mjs)
 
 ## Summary

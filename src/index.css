@@ -7592,3 +7592,48 @@ table.ledger .ledger-inline-field > .numeric-input {
   from { clip-path: inset(-20% 100% -20% -5%); }
   to { clip-path: inset(-20% -5% -20% -5%); }
 }
+
+/* Trip route editor (inside Trip Information) */
+.route-editor { display: grid; gap: 10px; padding: 4px 16px 16px; border-top: 1px solid var(--border); margin-top: 4px; }
+.route-header { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; }
+.route-title { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-2); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; }
+.route-empty { margin: 0; color: var(--text-3); font-size: 13px; }
+.route-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.route-stop { border: 1px solid var(--border); border-radius: 10px; background: var(--card, transparent); }
+.route-stop-row { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 6px; }
+.route-stop-summary { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.route-stop-label { overflow-wrap: anywhere; font-weight: 700; font-size: 14px; }
+.route-stop-code { color: var(--text-2); font: 700 11px 'JetBrains Mono', monospace; }
+.route-stop-dates { color: var(--text-3); font-size: 12px; }
+.route-icon-btn { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
+.route-grip { cursor: grab; touch-action: none; }
+@media (hover: hover) {
+  .route-icon-btn:hover { background: var(--accent-soft); color: var(--accent); }
+  .route-icon-danger:hover { background: transparent; color: var(--danger); }
+}
+.route-stop-edit { display: grid; gap: 12px; padding: 4px 12px 12px; }
+.route-identity-fields { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 12px; align-items: end; }
+.route-field { display: grid; min-width: 0; gap: 6px; }
+.route-field > label { color: var(--text-2); font-size: 12px; font-weight: 700; }
+.route-field .tool-input { box-sizing: border-box; width: 100%; min-height: 44px; }
+.route-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.route-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.route-add { display: grid; gap: 8px; justify-items: start; }
+.route-add .route-identity-fields { width: 100%; }
+.route-warnings { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.route-status { margin: 0; font-size: 12px; }
+.route-use-dates { justify-self: start; }
+@media (max-width: 480px) {
+  .route-identity-fields, .route-date-fields { grid-template-columns: minmax(0, 1fr); }
+}
+.route-combobox { position: relative; }
+/* The card only clips for its rounded corners (the header rounds itself), so let the suggestion list overflow it. */
+.card:has(.route-combobox) { overflow: visible; }
+.route-suggestion-list { position: absolute; top: calc(100% + 6px); left: 0; width: 100%; z-index: 20; list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--rule); border-radius: 12px; background: var(--card-paper); box-shadow: var(--shadow-lg); }
+.route-suggestion-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.route-suggestion-btn.is-active { background: var(--hover-bg); }
+@media (hover: hover) {
+  .route-suggestion-btn:hover { background: var(--hover-bg); }
+}
+.route-suggestion-meta { color: var(--text-3); font-size: 12px; }
+

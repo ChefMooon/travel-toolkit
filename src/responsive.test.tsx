@@ -43,7 +43,7 @@ describe('Responsive behavior', () => {
     const main = container.querySelector('main.main');
     expect(main).toHaveAttribute('data-mobile-tab', 'costs');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Trip' }));
     expect(main).toHaveAttribute('data-mobile-tab', 'party');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
