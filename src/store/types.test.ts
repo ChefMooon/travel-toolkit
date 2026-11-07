@@ -10,6 +10,7 @@ import {
   MAX_GROUP_NAME_LENGTH,
   MAX_COST_NAME_LENGTH,
   TRIP_LIMITS,
+  getTripCurrencies,
   type Couple,
 } from './types';
 import { useTripStore } from './tripStore';
@@ -273,6 +274,25 @@ describe('Trip limit constants', () => {
     expect(MAX_TRIP_NAME_LENGTH).toBe(100);
     expect(MAX_GROUP_NAME_LENGTH).toBe(50);
     expect(MAX_COST_NAME_LENGTH).toBe(200);
+  });
+
+  describe('getTripCurrencies', () => {
+    it('returns the sorted unique union of region, extra, cost, and target currencies', () => {
+      expect(getTripCurrencies({
+        region: 'Europe',
+        extraCurrencies: ['JPY', 'EUR', 'JPY'],
+        costs: [{ currency: 'THB' }, { currency: 'JPY' }],
+        targetCurrency: 'ZAR',
+      })).toEqual(['CAD', 'EUR', 'GBP', 'JPY', 'THB', 'USD', 'ZAR']);
+    });
+
+    it('includes cost and target currencies when extra currencies are omitted', () => {
+      expect(getTripCurrencies({
+        region: 'Europe',
+        costs: [{ currency: 'JPY' }],
+        targetCurrency: 'THB',
+      })).toEqual(['CAD', 'EUR', 'GBP', 'JPY', 'THB', 'USD']);
+    });
   });
 
   it('TRIP_LIMITS bundles all constants', () => {

@@ -26,6 +26,7 @@ export function buildThreeSheet(
   XLSX: typeof import('xlsx'),
 ): WorkBook {
   const wb = XLSX.utils.book_new();
+  const extraCurrencies = snapshot.extraCurrencies ?? [];
 
   // ── Summary sheet ──
   const summaryAoa: (string | number | boolean)[][] = [
@@ -37,6 +38,7 @@ export function buildThreeSheet(
     ['Trip Currency', snapshot.targetCurrency],
     ['Trip Start Date', snapshot.tripStartDate ?? ''],
     ['Trip End Date', snapshot.tripEndDate ?? ''],
+    ...(extraCurrencies.length > 0 ? [['Extra Currencies', extraCurrencies.join(', ')]] : []),
     [],
     ['Exchange Rates'],
     [...EXCHANGE_RATE_HEADERS],

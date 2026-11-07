@@ -134,6 +134,7 @@ export interface TripSnapshot {
   nonPayingTravellers: NonPayingTraveller[];
   costs: CostEntry[];
   stops?: Stop[];
+  extraCurrencies?: string[];
   exchangeRates: ExchangeRate[];
   region: Region;
   tripStartDate?: string;
@@ -220,6 +221,32 @@ export function getAvailableCurrencies(region: Region): string[] {
   const regionCurrencies = REGIONS[region] || [];
   const available = new Set([...regionCurrencies, ...ALWAYS_AVAILABLE_CURRENCIES]);
   return Array.from(available).sort();
+}
+
+export function getTripCurrencies(input: {
+  region: Region;
+  extraCurrencies?: readonly string[];
+  costs: ReadonlyArray<{ currency: string }>;
+  targetCurrency: string;
+}): string[] {
+  const { region, extraCurrencies, costs, targetCurrency } = input;
+  return Array.from(new Set([
+    ...getAvailableCurrencies(region),
+    ...(extraCurrencies ?? []),
+    ...costs.map((cost) => cost.currency),
+    targetCurrency,
+  ])).sort();
+}
+
+export function normalizeExtraCurrencies(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const supported = new Set<string>(CURRENCIES);
+  return Array.from(new Set(
+    raw
+      .filter((entry): entry is string => typeof entry === 'string')
+      .map((entry) => entry.trim().toUpperCase())
+      .filter((code) => supported.has(code))
+  )).sort();
 }
 
 export function getDefaultCurrency(region: Region): string {

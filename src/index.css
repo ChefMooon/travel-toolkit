@@ -6428,9 +6428,6 @@ table.ledger .ledger-inline-field > .numeric-input {
   font-weight: 800;
   color: var(--text);
 }
-.cb-collapsed {
-  padding-top: 4px;
-}
 .cb-collapsed .cb-title {
   flex: 1;
 }
@@ -6459,6 +6456,17 @@ table.ledger .ledger-inline-field > .numeric-input {
 .cb-chevron {
   flex: none;
 }
+.cb-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+.cb-expand.is-open {
+  grid-template-rows: 1fr;
+}
+.cb-expand-content {
+  min-height: 0;
+  overflow: hidden;
+}
 .cb-collapsed .cb-chevron {
   transform: rotate(-90deg);
 }
@@ -6469,6 +6477,12 @@ table.ledger .ledger-inline-field > .numeric-input {
   .cb-chevron {
     transition: transform 0.15s ease;
   }
+  .cb-expand {
+    transition: grid-template-rows 250ms ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb-expand { transition: none; }
 }
 .cb-note,
 .cb-hint {
@@ -7706,6 +7720,39 @@ table.ledger .ledger-inline-field > .numeric-input {
 }
 
 /* Trip route editor (inside Trip Information) */
+.extra-currencies { display: grid; padding: 4px 16px 0; }
+.extra-currencies-title-row { display: flex; align-items: center; gap: 4px; }
+.extra-currencies-title { margin: 0; font-size: 13px; font-weight: 800; color: var(--text); }
+.extra-currencies-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; text-align: start; cursor: pointer; color: var(--text); }
+.extra-currencies-toggle:hover { color: var(--accent, var(--text)); }
+.extra-currencies-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.extra-currencies-chevron { flex: none; transform: rotate(-90deg); }
+.extra-currencies-toggle[aria-expanded="true"] .extra-currencies-chevron { transform: rotate(0); }
+.extra-currencies-info { display: inline-flex; flex: 0 0 24px; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); cursor: help; }
+.extra-currencies-info:hover { color: var(--text); }
+.extra-currencies-info:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.extra-currencies-empty { margin: 0; color: var(--text-3); font-size: 13px; }
+.extra-currencies-expand { display: grid; grid-template-rows: 0fr; }
+.extra-currencies-expand.is-open { grid-template-rows: 1fr; }
+.extra-currencies-expand-content { display: grid; gap: 10px; min-height: 0; overflow: hidden; padding-top: 0; }
+.extra-currencies-expand.is-open .extra-currencies-expand-content { padding-top: 10px; }
+.extra-currency-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.extra-currency-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-2); font-size: 12px; }
+.extra-currency-remove { display: inline-flex; flex: 0 0 24px; align-items: center; justify-content: center; width: 24px; min-width: 24px; height: 24px; margin: 0 -4px 0 0; padding: 0; border: 0; border-radius: 3px; background: transparent; color: inherit; cursor: pointer; }
+.extra-currency-remove:focus-visible { outline: 2px solid var(--topbar-accent); outline-offset: 2px; }
+.extra-currency-remove:disabled { opacity: 0.5; cursor: not-allowed; }
+.extra-currency-add { justify-self: start; }
+@media (prefers-reduced-motion: no-preference) {
+  .extra-currencies-chevron { transition: transform 0.15s ease; }
+  .extra-currencies-info { transition: color 150ms ease; }
+  .extra-currencies-expand { transition: grid-template-rows 250ms ease; }
+  .extra-currencies-expand-content { transition: padding-top 250ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .extra-currencies-chevron,
+  .extra-currencies-expand,
+  .extra-currencies-expand-content { transition: none; }
+}
 .route-editor { display: grid; gap: 10px; padding: 4px 16px 16px; border-top: 1px solid var(--border); margin-top: 4px; }
 .route-header { display: flex; align-items: center; justify-content: space-between; padding-top: 12px; }
 .route-title { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-2); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; }

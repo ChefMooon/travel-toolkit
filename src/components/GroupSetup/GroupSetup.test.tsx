@@ -34,6 +34,10 @@ const mockCouples: Couple[] = [
 const createMockStore = (couples = mockCouples) => ({
   couples,
   nonPayingTravellers: [],
+  region: 'Europe',
+  extraCurrencies: [],
+  costs: [],
+  targetCurrency: 'USD',
   addCouple: vi.fn(),
   removeCouple: vi.fn(),
   renameCouple: vi.fn(),
@@ -42,6 +46,9 @@ const createMockStore = (couples = mockCouples) => ({
   updateCoupleColor: vi.fn(),
   addNonPayingTraveller: vi.fn(),
   removeNonPayingTraveller: vi.fn(),
+  setRegion: vi.fn(),
+  addExtraCurrency: vi.fn(),
+  removeExtraCurrency: vi.fn(),
 });
 
 describe('GroupSetup - section art', () => {

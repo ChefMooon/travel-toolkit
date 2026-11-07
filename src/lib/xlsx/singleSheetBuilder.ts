@@ -29,6 +29,7 @@ import {
  *   A5:B5: "Global Markup" / value
  *   A6:B6: "Region" / value
  *   A7:B7: "Trip Currency" / value
+ *   A10:B10: "Extra Currencies" / comma list (only when the trip has extras)
  *
  *   D1           : "Travelling Party"
  *   D2:G2        : couple headers
@@ -68,6 +69,12 @@ export function buildSingleSheet(
   rows[6] = ['Trip Currency', snapshot.targetCurrency];
   rows[7] = ['Trip Start Date', snapshot.tripStartDate ?? ''];
   rows[8] = ['Trip End Date', snapshot.tripEndDate ?? ''];
+
+  if ((snapshot.extraCurrencies ?? []).length > 0) {
+    ensureRow(rows, 9);
+    rows[9]![0] = 'Extra Currencies';
+    rows[9]![1] = snapshot.extraCurrencies!.join(', ');
+  }
 
   // ── Travelling Party region at D1 ──
   ensureRow(rows, SS_SECTION_LABEL_ROW);

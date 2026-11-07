@@ -38,6 +38,10 @@ export function parseSingleSheet(
   const targetCurrency = str(6, 1);
   const tripStartDate = str(7, 1);
   const tripEndDate = str(8, 1);
+  const extraCurrencies =
+    str(9, 1) && str(9, 0) === 'Extra Currencies'
+      ? str(9, 1).split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
 
   // ── Cost ledger from L3 downward ──
   const costs: Partial<CostEntry>[] = [];
@@ -128,6 +132,7 @@ export function parseSingleSheet(
     targetCurrency,
     tripStartDate,
     tripEndDate,
+    extraCurrencies,
     couples: couples as Couple[],
     nonPayingTravellers: nonPayingTravellers as NonPayingTraveller[],
     costs: costs as CostEntry[],

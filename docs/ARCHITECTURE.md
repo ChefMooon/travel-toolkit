@@ -162,7 +162,7 @@ finalCost = baseValue × (1 + effectiveMarkup / 100)
 ### Currency handling inside the trip tool
 
 - Cost entries retain their original currency code
-- Live USD exchange rates are auto-hydrated for the trip region; user-entered overrides are preserved
+- Live USD exchange rates are hydrated for every currency the trip uses (region currencies, USD and CAD, extra currencies, cost currencies, and the trip currency); user-entered overrides are preserved
 - Grand totals in the selected target currency appear only when all currencies in scope have rates
 
 ### Rounding

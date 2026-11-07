@@ -3,8 +3,14 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import CostRow from '@/components/CostRow';
+import type { ComponentProps } from 'react';
+import CostRowComponent from '@/components/CostRow';
 import type { CostEntry, Couple } from '@/store/types';
+
+const TEST_CURRENCIES = ['CAD', 'EUR', 'GBP', 'USD'];
+const CostRow = (props: Omit<ComponentProps<typeof CostRowComponent>, 'currencies'>) => (
+  <CostRowComponent {...props} currencies={TEST_CURRENCIES} />
+);
 
 // Mock the tripStore
 vi.mock('@/store/tripStore', () => ({

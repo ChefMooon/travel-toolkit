@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useTripStore } from '@/store/tripStore';
 import { buildCostBreakdown, buildSummary, getTripTotal } from '@/lib/calculations';
-import { getAvailableCurrencies } from '@/store/types';
+import { getTripCurrencies } from '@/store/types';
 import { useTripRates } from '@/features/currency/useTripRates';
 import Select from '@/components/Select/Select';
 import CoupleCard from '../CoupleCard';
@@ -39,6 +39,7 @@ export default function CostSummary() {
   const stops = useTripStore((s) => s.stops);
   const region = useTripStore((s) => s.region);
   const targetCurrency = useTripStore((s) => s.targetCurrency);
+  const extraCurrencies = useTripStore((s) => s.extraCurrencies);
   const hydrateExchangeRates = useTripStore((s) => s.hydrateExchangeRates);
   const setTargetCurrency = useTripStore((s) => s.setTargetCurrency);
 
@@ -50,15 +51,17 @@ export default function CostSummary() {
   const [printOpenedOn, setPrintOpenedOn] = useState<string | null>(null);
   const printButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const tripRatesQuery = useTripRates(region);
+  const tripCurrencies = useMemo(
+    () => getTripCurrencies({ region, extraCurrencies, costs, targetCurrency }),
+    [region, extraCurrencies, costs, targetCurrency]
+  );
+  const tripRatesQuery = useTripRates(tripCurrencies);
 
   useEffect(() => {
     if (tripRatesQuery.data) {
       hydrateExchangeRates(tripRatesQuery.data.rates);
     }
   }, [tripRatesQuery.data, hydrateExchangeRates]);
-
-  const availableCurrencies = useMemo(() => getAvailableCurrencies(region), [region]);
 
   const summaries = useMemo(
     () => buildSummary(couples, costs, globalMarkup, exchangeRates, targetCurrency),
@@ -127,7 +130,7 @@ export default function CostSummary() {
             className="tool-input"
             style={{ width: 'auto', fontSize: 12, padding: '2px 8px', lineHeight: 1.1, minHeight: 28 }}
             value={targetCurrency}
-            options={availableCurrencies}
+            options={tripCurrencies}
             onChange={setTargetCurrency}
             aria-label={t('convertTo')}
           />

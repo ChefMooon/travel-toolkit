@@ -57,6 +57,9 @@ export function parseThreeSheet(
   const targetCurrency = meta['Trip Currency'] ?? 'USD';
   const tripStartDate = meta['Trip Start Date'] ?? '';
   const tripEndDate = meta['Trip End Date'] ?? '';
+  const extraCurrencies = meta['Extra Currencies']
+    ? meta['Extra Currencies'].split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
 
   // Exchange rates from summary sheet
   const exchangeRates: Partial<ExchangeRate>[] = [];
@@ -161,6 +164,7 @@ export function parseThreeSheet(
     targetCurrency,
     tripStartDate,
     tripEndDate,
+    extraCurrencies,
     couples: couples as Couple[],
     nonPayingTravellers: nonPayingTravellers as NonPayingTraveller[],
     costs: costs as CostEntry[],

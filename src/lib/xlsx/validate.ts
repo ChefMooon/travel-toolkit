@@ -20,13 +20,14 @@ import {
   MAX_COST_NAME_LENGTH,
   CURRENCIES,
   REGION_LIST,
+  normalizeExtraCurrencies,
 } from '@/store/types';
 import type { CostLocation } from '@/store/types';
 import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
 import { parseDateCell } from './dateCell';
 import { parseWhere } from './costLinks';
 
-const VALID_CURRENCIES = new Set(CURRENCIES);
+const VALID_CURRENCIES = new Set<string>(CURRENCIES);
 const VALID_REGIONS = new Set<string>(REGION_LIST);
 const VALID_SPLIT_TYPES = new Set<string>(['shared', 'subset', 'individual']);
 
@@ -47,6 +48,16 @@ export function validateImportedSnapshot(
     warnings.push('Trip end date must be on or after the start date; trip dates were omitted.');
     tripStartDate = '';
     tripEndDate = '';
+  }
+  const extraCurrencies = normalizeExtraCurrencies(raw.extraCurrencies);
+  const droppedExtraCurrencies = Array.isArray(raw.extraCurrencies)
+    ? Array.from(new Set(raw.extraCurrencies
+      .filter((entry): entry is string => typeof entry === 'string')
+      .map((entry) => entry.trim().toUpperCase())
+      .filter((code) => code && !VALID_CURRENCIES.has(code))))
+    : [];
+  if (droppedExtraCurrencies.length > 0) {
+    warnings.push(`Unsupported extra currencies were omitted: ${droppedExtraCurrencies.join(', ')}.`);
   }
 
   // Couples — deduplicate names
@@ -93,6 +104,7 @@ export function validateImportedSnapshot(
     nonPayingTravellers,
     costs,
     stops,
+    extraCurrencies,
     exchangeRates,
     region,
     targetCurrency,

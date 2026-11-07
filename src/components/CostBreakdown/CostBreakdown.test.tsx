@@ -143,23 +143,32 @@ describe('CostBreakdown', () => {
     it('is collapsed by default with only the heading and toggle', () => {
       renderCollapsed();
       expect(screen.getByRole('heading', { name: 'Cost breakdown' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Cost breakdown' })).toHaveAttribute('aria-expanded', 'false');
+      const toggle = screen.getByRole('button', { name: 'Cost breakdown' });
+      const panel = document.getElementById(toggle.getAttribute('aria-controls')!);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(panel).toHaveAttribute('aria-hidden', 'true');
+      expect(panel).toHaveAttribute('inert');
       expect(screen.queryAllByRole('listitem')).toHaveLength(0);
       expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('print-open')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
     });
 
     it('expands and collapses on click', () => {
       renderCollapsed();
       const toggle = screen.getByRole('button', { name: 'Cost breakdown' });
+      const panel = document.getElementById(toggle.getAttribute('aria-controls')!);
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(panel).toHaveAttribute('aria-hidden', 'false');
+      expect(panel).not.toHaveAttribute('inert');
       expect(legendItems()).toHaveLength(4);
       expect(screen.getByRole('radio', { name: 'Type' })).toBeInTheDocument();
       expect(screen.getByTestId('print-open')).toBeInTheDocument();
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByTestId('print-open')).not.toBeInTheDocument();
+      expect(panel).toHaveAttribute('aria-hidden', 'true');
+      expect(panel).toHaveAttribute('inert');
+      expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
     });
 
     it('is a focusable native button, so Enter and Space operate it', () => {

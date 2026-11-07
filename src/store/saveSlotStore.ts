@@ -6,6 +6,7 @@ import {
   MAX_TRIP_NAME_LENGTH,
   SAVE_SLOT_SCHEMA_VERSION,
   getDefaultSlotLabel,
+  normalizeExtraCurrencies,
   type SaveSlot,
   type TripSnapshot,
 } from './types';
@@ -75,6 +76,9 @@ function sanitizeSnapshot(snapshot: TripSnapshot): TripSnapshot {
   if (Array.isArray(sanitized.costs)) sanitized.costs = normalizeCostLinks(sanitized.costs, stops);
   delete sanitized.stops;
   sanitized.stops = stops;
+  const extraCurrencies = normalizeExtraCurrencies(sanitized.extraCurrencies);
+  delete sanitized.extraCurrencies;
+  if (extraCurrencies.length > 0) sanitized.extraCurrencies = extraCurrencies;
   return sanitized;
 }
 

@@ -23,6 +23,7 @@ export async function exportWorkbook(
     nonPayingTravellers: snapshot.nonPayingTravellers,
     costs: snapshot.costs,
     stops: snapshot.stops ?? [],
+    extraCurrencies: snapshot.extraCurrencies ?? [],
     exchangeRates: snapshot.exchangeRates,
     region: snapshot.region,
     targetCurrency: snapshot.targetCurrency,

@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { dateDraftErrorKey } from '@/i18n/dateDraft';
 import ToolStatus from '@/components/ToolStatus';
 import RouteEditor from '@/components/RouteEditor';
+import ExtraCurrencies from '@/components/ExtraCurrencies';
 
 export default function RegionSelector() {
   const { t } = useTranslation();
@@ -63,6 +64,7 @@ export default function RegionSelector() {
           </div>
           {error && <ToolStatus tone="error" id="trip-date-error" className="trip-date-error">{translatedError}</ToolStatus>}
         </div>
+        <ExtraCurrencies />
         <RouteEditor />
       </div>
     </div>

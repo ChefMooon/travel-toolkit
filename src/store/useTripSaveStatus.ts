@@ -31,6 +31,7 @@ export function useTripSaveStatus(): TripSaveStatusResult {
       nonPayingTravellers: state.nonPayingTravellers,
       costs: state.costs,
       stops: state.stops,
+      extraCurrencies: state.extraCurrencies,
       exchangeRates: state.exchangeRates,
       region: state.region,
       targetCurrency: state.targetCurrency,

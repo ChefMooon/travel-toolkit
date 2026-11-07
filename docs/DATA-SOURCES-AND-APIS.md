@@ -7,7 +7,7 @@ This project does not use a project-owned backend or database. All runtime data 
 | Surface | Source | Type | Used by | Notes |
 |---|---|---|---|---|
 | Currency exchange rates | Frankfurter v2 API (`/v2/rates`) | External HTTP API | `CurrencyTool` via `useCurrencySnapshot` | Fetches live rates for the selected base currency scoped to region-visible currencies. Results are fresh for 5 minutes; polls every 5 minutes while the page is open, pauses in hidden tabs, and refetches stale data on window focus. Changing base or region selects a keyed query that may reuse a fresh cached result. |
-| Trip Cost exchange rates | Frankfurter v2 API (`/v2/rates`) | External HTTP API | `CostSummary` via `useTripRates` | Fetches live rates base=USD for the trip region currencies. Shares TanStack Query cache with `useCurrencySnapshot('USD', region)`. Results are fresh for 5 minutes; polls every 5 minutes while active, pauses in hidden tabs, and refetches stale data on window focus. Changing region selects a keyed query that may reuse a fresh cached result. |
+| Trip Cost exchange rates | Frankfurter v2 API (`/v2/rates`) | External HTTP API | `CostSummary` via `useTripRates` | Fetches live rates base=USD for the trip's currency list (region currencies, USD and CAD, extra currencies, cost currencies, and the trip currency; USD is omitted from quotes). Uses a separate query key from the converter. Results are fresh for 5 minutes; polls every 5 minutes while active, pauses in hidden tabs, and refetches stale data on window focus. Changing the trip currency list selects a keyed query that may reuse a fresh cached result. |
 | Currency metadata | Frankfurter v2 API (`/v2/currencies`) | External HTTP API | `CurrencyTool` via `useCurrencyMetadata` | Fetches full currency names and symbols; dropdown labels use the names. Results are fresh for 24 hours; inactive cache entries may be removed earlier, so this is not a once-per-session guarantee. |
 | Currency providers | Frankfurter v2 API (`/v2/providers`) | External HTTP API | `CurrencyTool` via `useCurrencyProviders` | Provider list with source links and per-provider currency coverage. Filtered client-side to show providers relevant to the selected pair. Results are fresh for 24 hours; inactive cache entries may be removed earlier. |
 | Currency converter state | Browser `localStorage` via Zustand `persist` | Browser storage | [src/store/currencyStore.ts](../src/store/currencyStore.ts) | Persists the selected region, last-used amount, base currency, and target currency under `travel-toolkit-currency-data`. On page reload the converter restores exactly where the user left off. When the region changes, any stored currency not available in the new region is reset to a valid default. |
@@ -35,10 +35,10 @@ This project does not use a project-owned backend or database. All runtime data 
 
 - Endpoint: `https://api.frankfurter.dev/v2/rates`
 - Location: [src/features/currency/useTripRates.ts](../src/features/currency/useTripRates.ts)
-- Purpose: Auto-hydrate live exchange rates for the Trip Cost tool (base=USD, region currencies)
-- Input: `base=USD`, `quotes` = region currencies minus USD
+- Purpose: Auto-hydrate live exchange rates for the Trip Cost tool (base=USD, every currency the trip uses)
+- Input: `currencies` = the trip's sorted currency list; `quotes` = that list with USD removed
 - Output used: `rates` Record inverted to `rateToUSD` (e.g. `rates['EUR'] = 0.91` → stored `rateToUSD = 1/0.91`)
-- Freshness: `queryKey: ['currency', 'snapshot', 'USD', region]` — intentionally matches `useCurrencySnapshot('USD', region)` so the TanStack Query cache is shared when the currency page also has base=USD; `staleTime: 5 minutes`, polls every 5 minutes while active (not in background), and refetches stale data on window focus
+- Freshness: `queryKey: ['currency', 'trip-rates', 'USD', <sorted quotes>]` — separate from `useCurrencySnapshot('USD', region)`, so the trip rates no longer share its cache; `staleTime: 5 minutes`, polls every 5 minutes while active (not in background), and refetches stale data on window focus
 
 #### Currency Metadata
 

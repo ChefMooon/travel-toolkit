@@ -138,18 +138,25 @@ export default function CostBreakdown({ breakdown, stops, costCount, defaultOpen
           />
         )}
       </div>
-      {open && (
-        <div id={bodyId}>
-          {body}
-          {!noGroups && view === 'location' && unassignedCount > 0 && total !== null && (
-            <p className="cb-hint" data-testid="breakdown-unassigned">{t('breakdownUnassignedHint', { count: unassignedCount })}</p>
-          )}
-          {!noGroups && excludedCostIds.length > 0 && (
-            <p className="cb-hint" data-testid="breakdown-excluded">{t('breakdownExcluded', { count: excludedCostIds.length })}</p>
-          )}
-          {children}
+      <div
+        id={bodyId}
+        className={`cb-expand${open ? ' is-open' : ''}`}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="cb-expand-content">
+          <div>
+            {body}
+            {!noGroups && view === 'location' && unassignedCount > 0 && total !== null && (
+              <p className="cb-hint" data-testid="breakdown-unassigned">{t('breakdownUnassignedHint', { count: unassignedCount })}</p>
+            )}
+            {!noGroups && excludedCostIds.length > 0 && (
+              <p className="cb-hint" data-testid="breakdown-excluded">{t('breakdownExcluded', { count: excludedCostIds.length })}</p>
+            )}
+            {children}
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }

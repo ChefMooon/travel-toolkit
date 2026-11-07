@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { MapPin, Pencil, Copy, Trash2, GripVertical, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import type { CostEntry, CostLocation, SplitType, Stop } from '@/store/types';
 import NumericInput from '@/components/NumericInput/NumericInput';
-import { getAvailableCurrencies, getColorThemeValue, COST_ENTRY_TYPES } from '@/store/types';
+import { getColorThemeValue, COST_ENTRY_TYPES } from '@/store/types';
 import { useResolvedTheme } from '@/store/theme';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -24,6 +24,7 @@ const NO_STOPS: Stop[] = [];
 
 interface CostRowProps {
   cost: CostEntry;
+  currencies: string[];
   isSelected: boolean;
   onToggleSelect: () => void;
   onEdit: () => void;
@@ -37,10 +38,9 @@ interface CostRowProps {
   stopLabels?: Map<string, string>;
 }
 
-export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDuplicate, onDelete, onLocationChosen, dragDisabled = false, stopLabels }: CostRowProps) {
+export default function CostRow({ cost, currencies, isSelected, onToggleSelect, onEdit, onDuplicate, onDelete, onLocationChosen, dragDisabled = false, stopLabels }: CostRowProps) {
   const { t } = useTranslation();
   const globalMarkup = useTripStore((s) => s.globalMarkup);
-  const region = useTripStore((s) => s.region);
   const theme = useResolvedTheme();
   const couples = useTripStore((s) => s.couples);
   const editCost = useTripStore((s) => s.editCost);
@@ -431,7 +431,7 @@ export default function CostRow({ cost, isSelected, onToggleSelect, onEdit, onDu
           className="cur-select"
           aria-label={t('currencyForCost', { name: cost.name })}
           value={cost.currency}
-          options={getAvailableCurrencies(region)}
+          options={currencies}
           onChange={(value) => editCost(cost.id, { currency: value })}
         />
       </td>

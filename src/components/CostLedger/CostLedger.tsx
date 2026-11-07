@@ -20,7 +20,7 @@ import EditRow from '../EditRow';
 import BulkActionBar from '../BulkActionBar';
 import Modal from '../Modal';
 import { Plus, Trash2 } from 'lucide-react';
-import { getAvailableCurrencies, getDefaultCurrency, COST_ENTRY_TYPES, type CostLocation, type SplitType, type Stop, MAX_COST_ENTRIES } from '@/store/types';
+import { getTripCurrencies, getDefaultCurrency, COST_ENTRY_TYPES, type CostLocation, type SplitType, type Stop, MAX_COST_ENTRIES } from '@/store/types';
 import { sanitizeLocation } from '@/components/CostLocationPicker';
 import { getStopLabels, isSameLocation, resolveCostLocation } from '@/store/tripRoute';
 import { getSaveFailureCopy, useToastStore } from '@/store/toastStore';
@@ -51,6 +51,8 @@ export default function CostLedger() {
   const bulkSetCurrency = useTripStore((s) => s.bulkSetCurrency);
   const bulkSetLocation = useTripStore((s) => s.bulkSetLocation);
   const region = useTripStore((s) => s.region);
+  const targetCurrency = useTripStore((s) => s.targetCurrency);
+  const extraCurrencies = useTripStore((s) => s.extraCurrencies);
   const stops = useTripStore((s) => s.stops) ?? NO_STOPS;
   const tripId = useTripStore((s) => s.tripId);
   const tripIdentityRevision = useTripStore((s) => s.tripIdentityRevision);
@@ -170,7 +172,10 @@ export default function CostLedger() {
       setSelectedIds(new Set());
     }
   }, [effectiveLocationFilter, locationFilter]);
-  const availableBulkCurrencies = useMemo(() => getAvailableCurrencies(region), [region]);
+  const tripCurrencies = useMemo(
+    () => getTripCurrencies({ region, extraCurrencies, costs, targetCurrency }),
+    [region, extraCurrencies, costs, targetCurrency]
+  );
 
   useEffect(() => {
     const defaultCurrency = getDefaultCurrency(region);
@@ -180,14 +185,14 @@ export default function CostLedger() {
       previousIdentityKey.current = identityKey;
       previousRegion.current = region;
       setDefaultEntryCurrency(defaultCurrency);
-    } else if (!availableBulkCurrencies.includes(defaultEntryCurrency)) {
+    } else if (!tripCurrencies.includes(defaultEntryCurrency)) {
       setDefaultEntryCurrency(defaultCurrency);
     }
 
-    if (!availableBulkCurrencies.includes(bulkCurrency)) {
+    if (!tripCurrencies.includes(bulkCurrency)) {
       setBulkCurrency(defaultCurrency);
     }
-  }, [availableBulkCurrencies, bulkCurrency, defaultEntryCurrency, identityKey, region]);
+  }, [tripCurrencies, bulkCurrency, defaultEntryCurrency, identityKey, region]);
 
   useEffect(() => {
     if (locationIdentityKey.current === identityKey) return;
@@ -366,7 +371,7 @@ export default function CostLedger() {
               className="tool-input"
               style={{ width: 'auto', fontSize: 12, padding: '2px 8px', lineHeight: 1.1, minHeight: 28 }}
               value={defaultEntryCurrency}
-              options={availableBulkCurrencies}
+              options={tripCurrencies}
               onChange={setDefaultEntryCurrency}
               aria-label={t('defaultCurrency')}
             />
@@ -380,7 +385,7 @@ export default function CostLedger() {
           onClear={handleClearSelection}
           bulkCurrency={bulkCurrency}
           onBulkCurrencyChange={setBulkCurrency}
-          currencies={availableBulkCurrencies}
+          currencies={tripCurrencies}
           stops={stops}
           onApplyLocation={handleBulkApplyLocation}
         />
@@ -460,6 +465,7 @@ export default function CostLedger() {
                     <EditRow
                       key={cost.id}
                       initial={cost}
+                      currencies={tripCurrencies}
                       onSave={handleEditSave}
                       onCancel={() => setEditingId(null)}
                     />
@@ -467,6 +473,7 @@ export default function CostLedger() {
                     <CostRow
                       key={cost.id}
                       cost={cost}
+                      currencies={tripCurrencies}
                       stopLabels={stopLabels}
                       isSelected={selectedIds.has(cost.id)}
                       onToggleSelect={() => toggleSelect(cost.id)}
@@ -487,6 +494,7 @@ export default function CostLedger() {
                 <EditRow
                   defaultCurrency={defaultEntryCurrency}
                   defaultLocation={defaultLocation}
+                  currencies={tripCurrencies}
                   onSave={handleAddSave}
                   onCancel={() => setIsAdding(false)}
                 />

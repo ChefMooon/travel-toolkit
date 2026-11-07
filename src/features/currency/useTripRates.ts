@@ -1,16 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchCurrencySnapshot } from './currencyData';
-import { getAvailableCurrencies } from '@/store/types';
-import type { Region } from '@/store/types';
 
-export function useTripRates(region: Region) {
-  const quotes = getAvailableCurrencies(region).filter((c) => c !== 'USD');
+export function useTripRates(currencies: string[]) {
+  const quotes = [...new Set(currencies)].filter((currency) => currency !== 'USD').sort();
   return useQuery({
-    queryKey: ['currency', 'snapshot', 'USD', region],
+    queryKey: ['currency', 'trip-rates', 'USD', quotes.join(',')],
     queryFn: () => fetchCurrencySnapshot('USD', quotes),
     staleTime: 1000 * 60 * 5,
     refetchInterval: 1000 * 60 * 5,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
   });
 }

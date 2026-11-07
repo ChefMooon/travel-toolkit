@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useTripStore } from '@/store/tripStore';
 import { useToastStore } from '@/store/toastStore';
-import { getAvailableCurrencies, getDefaultCurrency, getColorThemeValue, MAX_COST_NAME_LENGTH } from '@/store/types';
+import { getDefaultCurrency, getColorThemeValue, MAX_COST_NAME_LENGTH } from '@/store/types';
 import Select from '@/components/Select/Select';
 import SegmentedControl from '@/components/SegmentedControl';
 import CostTypePicker from '@/components/CostTypePicker/CostTypePicker';
@@ -18,6 +18,7 @@ import '@/i18n';
 const NO_STOPS: Stop[] = [];
 
 interface EditRowProps {
+  currencies: string[];
   initial?: {
     id: string;
     name: string;
@@ -49,7 +50,7 @@ interface EditRowProps {
   onCancel: () => void;
 }
 
-export default function EditRow({ initial, defaultCurrency, defaultLocation, onSave, onCancel }: EditRowProps) {
+export default function EditRow({ initial, defaultCurrency, defaultLocation, currencies, onSave, onCancel }: EditRowProps) {
   const { t } = useTranslation();
   const couples = useTripStore((s) => s.couples);
   const globalMarkup = useTripStore((s) => s.globalMarkup);
@@ -294,7 +295,7 @@ export default function EditRow({ initial, defaultCurrency, defaultLocation, onS
               id={`${fieldPrefix}-currency`}
               className="ef-select"
               value={currency}
-              options={getAvailableCurrencies(region)}
+              options={currencies}
               onChange={setCurrency}
             />
           </div>

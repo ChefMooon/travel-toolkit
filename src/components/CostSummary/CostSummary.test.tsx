@@ -2,7 +2,7 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CostSummary from '@/components/CostSummary';
 import type { Couple, CostEntry, ExchangeRate, Stop } from '@/store/types';
 import type { Region } from '@/store/types';
@@ -36,6 +36,7 @@ const mockStoreState: {
   globalMarkup: number;
   exchangeRates: ExchangeRate[];
   region: Region;
+  extraCurrencies: string[];
   targetCurrency: string;
   hydrateExchangeRates: ReturnType<typeof vi.fn>;
   setTargetCurrency: ReturnType<typeof vi.fn>;
@@ -46,6 +47,7 @@ const mockStoreState: {
   globalMarkup: 66,
   exchangeRates: [],
   region: 'Europe',
+  extraCurrencies: [],
   targetCurrency: 'USD',
   hydrateExchangeRates: vi.fn(),
   setTargetCurrency: vi.fn(),
@@ -59,6 +61,7 @@ describe('CostSummary', () => {
     mockStoreState.globalMarkup = 66;
     mockStoreState.exchangeRates = [];
     mockStoreState.region = 'Europe';
+    mockStoreState.extraCurrencies = [];
     mockStoreState.targetCurrency = 'USD';
 
     (useTripStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(
@@ -366,6 +369,80 @@ describe('CostSummary', () => {
     fireEvent.click(select);
     fireEvent.click(screen.getByRole('option', { name: 'EUR' }));
     expect(mockStoreState.setTargetCurrency).toHaveBeenCalledWith('EUR');
+  });
+
+  it('includes a cross-region cost currency in live rates and the Convert to options', () => {
+    mockStoreState.costs = [{
+      id: 'cost-jpy',
+      name: 'Hotel',
+      currency: 'JPY',
+      value: 1000,
+      markupOverride: null,
+      splitType: 'shared',
+      assignedCoupleIds: [],
+      sortOrder: 0,
+    }];
+
+    render(<CostSummary />);
+
+    expect(useTripRates).toHaveBeenCalledWith(expect.arrayContaining(['JPY']));
+    fireEvent.click(screen.getByTestId('target-currency-select'));
+    expect(screen.getByRole('option', { name: 'JPY' })).toBeInTheDocument();
+  });
+
+  it('includes an extra currency in live rates and the Convert to options', () => {
+    mockStoreState.extraCurrencies = ['JPY'];
+    const { rerender } = render(<CostSummary />);
+
+    expect(useTripRates).toHaveBeenCalledWith(expect.arrayContaining(['JPY']));
+    fireEvent.click(screen.getByTestId('target-currency-select'));
+    expect(screen.getByRole('option', { name: 'JPY' })).toBeInTheDocument();
+
+    mockStoreState.extraCurrencies = [];
+    rerender(<CostSummary />);
+    expect(useTripRates).toHaveBeenLastCalledWith(expect.not.arrayContaining(['JPY']));
+  });
+
+  it('hydrates a JPY cost with live rates and shows its total in the trip currency', async () => {
+    mockStoreState.couples = [
+      { id: 'c1', name: 'Group 1', colorIndex: 1, iconIndex: 1, sortOrder: 0 },
+    ];
+    mockStoreState.costs = [{
+      id: 'cost-jpy',
+      name: 'Tokyo hotel',
+      currency: 'JPY',
+      value: 1500,
+      markupOverride: null,
+      splitType: 'individual',
+      assignedCoupleIds: ['c1'],
+      sortOrder: 0,
+    }];
+    mockStoreState.extraCurrencies = ['JPY'];
+    mockStoreState.globalMarkup = 0;
+    mockStoreState.exchangeRates = [
+      { currency: 'USD', rateToUSD: 1 },
+      { currency: 'EUR', rateToUSD: 0.8 },
+    ];
+    mockStoreState.targetCurrency = 'EUR';
+    mockStoreState.hydrateExchangeRates.mockImplementationOnce((rates: Record<string, number>) => {
+      mockStoreState.exchangeRates = [
+        ...mockStoreState.exchangeRates,
+        { currency: 'JPY', rateToUSD: 1 / rates.JPY! },
+      ];
+    });
+    (useTripRates as ReturnType<typeof vi.fn>).mockReturnValue({
+      isPending: false,
+      isError: false,
+      data: { rates: { EUR: 0.8, JPY: 150 }, updatedAt: '2026-03-26', fetchedAt: new Date().toISOString() },
+      refetch: vi.fn(),
+    });
+
+    const { rerender } = render(<CostSummary />);
+    await waitFor(() => expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith({ EUR: 0.8, JPY: 150 }));
+    rerender(<CostSummary />);
+
+    expect(useTripRates).toHaveBeenCalledWith(expect.arrayContaining(['JPY']));
+    expect(screen.getByTestId('trip-total')).toHaveTextContent('Trip total€12.50');
   });
 
   it('FE-SUM-006 hydrateExchangeRates is called when query data arrives', async () => {

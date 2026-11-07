@@ -21,9 +21,14 @@ const mockStoreState = {
   region: 'Europe',
   tripStartDate: '', tripEndDate: '', tripIdentityRevision: 0,
   dateDraftError: '',
+  extraCurrencies: [],
+  costs: [],
+  targetCurrency: 'USD',
   setRegion: vi.fn(),
   setDateDraftError: vi.fn(),
   setTripDates: vi.fn(),
+  addExtraCurrency: vi.fn(),
+  removeExtraCurrency: vi.fn(),
 };
 (useTripStore as unknown as { getState: () => typeof mockStoreState }).getState = () => mockStoreState;
 
@@ -49,6 +54,15 @@ describe('RegionSelector', () => {
 
     expect(screen.getByRole('heading', { name: 'Trip Information', level: 2 })).toBeInTheDocument();
     expect(screen.getByLabelText('Region')).toBe(screen.getByRole('combobox', { name: 'Region' }));
+  });
+
+  it('renders extra currencies between the trip fields and route editor', () => {
+    const { container } = render(<RegionSelector />);
+    const content = container.querySelector('.trip-information-content');
+
+    expect(screen.getByRole('heading', { name: 'Extra currencies', level: 3 })).toBeInTheDocument();
+    expect(content?.children[1]).toHaveClass('extra-currencies');
+    expect(content?.children[2]).toHaveClass('route-editor');
   });
 
   it('FE-REG-002 renders all region options', () => {

@@ -46,6 +46,7 @@ vi.mock('@/components/CostRow', () => ({
     onEdit,
     onDuplicate,
     onDelete,
+    currencies,
   }: {
     cost: CostEntry;
     isSelected: boolean;
@@ -53,8 +54,9 @@ vi.mock('@/components/CostRow', () => ({
     onEdit: () => void;
     onDuplicate: () => void;
     onDelete: () => void;
+    currencies: string[];
   }) => (
-    <tr data-testid={`cost-row-${cost.id}`}>
+    <tr data-testid={`cost-row-${cost.id}`} data-currencies={currencies.join(',')}>
       <td>{cost.name}</td>
       <td>{isSelected ? 'selected' : 'unselected'}</td>
       <td><button onClick={onToggleSelect}>Toggle {cost.id}</button></td>
@@ -185,6 +187,8 @@ const mockStoreState = {
   tripId: '123456',
   tripIdentityRevision: 0,
   region: 'Europe' as Region,
+  targetCurrency: 'USD',
+  extraCurrencies: [] as string[],
   costs: mockCosts,
   addCost: vi.fn(),
   duplicateCost: vi.fn(),
@@ -203,6 +207,8 @@ describe('CostLedger', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockStoreState.region = 'Europe';
+    mockStoreState.targetCurrency = 'USD';
+    mockStoreState.extraCurrencies = [];
     mockStoreState.tripId = '123456';
     mockStoreState.tripIdentityRevision = 0;
     useSettingsStore.setState({ preferredCurrency: 'USD', preferredRegion: null });
@@ -362,6 +368,31 @@ describe('CostLedger', () => {
     rerender(<CostLedger />);
 
     expect(screen.getByRole('combobox', { name: 'Bulk Currency' })).toHaveValue('CAD');
+  });
+
+  it('offers a cross-region cost currency in the default currency dropdown', () => {
+    mockStoreState.costs = [{ ...mockCosts[0]!, currency: 'JPY' }, mockCosts[1]!];
+    render(<CostLedger />);
+
+    expect(screen.getByTestId('cost-row-cost-2')).toHaveAttribute(
+      'data-currencies',
+      expect.stringContaining('JPY')
+    );
+    fireEvent.click(screen.getByTestId('default-entry-currency-select'));
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: 'JPY' })).toBeInTheDocument();
+  });
+
+  it('offers an extra currency and removes it when the extra is removed', () => {
+    mockStoreState.extraCurrencies = ['JPY'];
+    const { rerender } = render(<CostLedger />);
+
+    expect(screen.getByTestId('cost-row-cost-2')).toHaveAttribute('data-currencies', expect.stringContaining('JPY'));
+    fireEvent.click(screen.getByTestId('default-entry-currency-select'));
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: 'JPY' })).toBeInTheDocument();
+
+    mockStoreState.extraCurrencies = [];
+    rerender(<CostLedger />);
+    expect(screen.getByTestId('cost-row-cost-2')).not.toHaveAttribute('data-currencies', expect.stringContaining('JPY'));
   });
 
   it('uses the regional default, permits a local choice, and resets it for a new trip or region', () => {

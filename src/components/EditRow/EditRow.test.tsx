@@ -47,7 +47,12 @@ const renderEditRow = (props?: Partial<React.ComponentProps<typeof EditRow>>) =>
   const result = render(
     <table>
       <tbody>
-        <EditRow onSave={onSave} onCancel={onCancel} {...props} />
+        <EditRow
+          onSave={onSave}
+          onCancel={onCancel}
+          currencies={['CAD', 'EUR', 'GBP', 'USD']}
+          {...props}
+        />
       </tbody>
     </table>
   );
