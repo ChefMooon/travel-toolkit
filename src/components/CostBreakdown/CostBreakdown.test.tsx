@@ -3,6 +3,7 @@
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useDisclosureStore } from '@/store/disclosureStore';
 import CostBreakdown from './CostBreakdown';
 import { buildCostBreakdown } from '@/lib/calculations';
 import { formatCurrency } from '@/i18n/format';
@@ -179,6 +180,50 @@ describe('CostBreakdown', () => {
       toggle.focus();
       expect(document.activeElement).toBe(toggle);
       expect(toggle).toHaveAttribute('aria-controls');
+    });
+  });
+
+  describe('persisted open state', () => {
+    const build = () => buildCostBreakdown({
+      couples, costs: [cost({ value: 10, location: { kind: 'stop', stopId: 's1' } })], stops, globalMarkup: 0,
+      exchangeRates: rates, targetCurrency: 'USD',
+    });
+    const ui = (props: { defaultOpen?: boolean; lockOpen?: boolean } = {}) => (
+      <CostBreakdown breakdown={build()} stops={stops} costCount={1} {...props} />
+    );
+
+    it('honors the stored open state on mount', () => {
+      useDisclosureStore.setState({ open: { 'cost-breakdown': true } });
+      render(ui());
+      expect(screen.getByRole('button', { name: 'Cost breakdown' })).toHaveAttribute('aria-expanded', 'true');
+      expect(legendItems()).toHaveLength(1);
+    });
+
+    it('writes the toggled state to the store', () => {
+      render(ui());
+      const toggle = screen.getByRole('button', { name: 'Cost breakdown' });
+      fireEvent.click(toggle);
+      expect(useDisclosureStore.getState().open['cost-breakdown']).toBe(true);
+      fireEvent.click(toggle);
+      expect(useDisclosureStore.getState().open['cost-breakdown']).toBe(false);
+    });
+
+    it('opens while locked without writing the store, then returns to the stored value', () => {
+      const { rerender } = render(ui({ lockOpen: true }));
+      const toggle = screen.getByRole('button', { name: 'Cost breakdown' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(useDisclosureStore.getState().open['cost-breakdown']).toBeUndefined();
+      rerender(ui({ lockOpen: false }));
+      expect(screen.getByRole('button', { name: 'Cost breakdown' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('shows the view control only while open', () => {
+      render(ui());
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cost breakdown' }));
+      expect(screen.getByRole('radio', { name: 'Type' })).toBeInTheDocument();
     });
   });
 });

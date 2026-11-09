@@ -122,6 +122,7 @@ Forecast data is a mixed model:
 | `src/store/tripStore.ts` | `travel-toolkit-trip-data` | Trip cost data, theme, exchange rates, and region selection |
 | `src/store/timezoneStore.ts` | `travel-toolkit-timezone-data` | Local timezone preference and tracked timezone cards |
 | `src/store/currencyStore.ts` | `travel-toolkit-currency-data` | Selected region, last-used amount, base currency, and target currency for the currency converter |
+| `src/store/disclosureStore.ts` | `travel-toolkit-ui-state` | Open/closed state of collapsible rows (UI preference only; not trip data, not exported) |
 
 ### Ephemeral stores
 

@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import RouteEditor from '@/components/RouteEditor';
 import { useTripStore } from '@/store/tripStore';
 import { useDraftStore } from '@/store/draftStore';
+import { useDisclosureStore } from '@/store/disclosureStore';
 import { MAX_STOPS } from '@/store/types';
 
 const last = (label: string) => { const all = screen.getAllByLabelText(label); return all[all.length - 1]!; };
@@ -20,6 +21,7 @@ function addStopUi(label: string, code = '') {
 beforeEach(() => {
   store().resetTrip();
   store().markClean();
+  useDisclosureStore.setState({ open: { route: true } });
 });
 
 describe('RouteEditor', () => {
@@ -179,6 +181,89 @@ describe('RouteEditor', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
     act(() => store().resetTrip());
     expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  });
+});
+
+describe('RouteEditor disclosure', () => {
+  const toggle = () => screen.getByRole('button', { name: 'Route' });
+
+  it('is collapsed by default for an empty trip and open for a trip with stops', () => {
+    useDisclosureStore.setState({ open: {} });
+    const { unmount } = render(<RouteEditor />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    unmount();
+    store().addStop({ label: 'Rome' });
+    render(<RouteEditor />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('lets a stored value win over the default', () => {
+    useDisclosureStore.setState({ open: { route: true } });
+    const { unmount } = render(<RouteEditor />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    unmount();
+    store().addStop({ label: 'Rome' });
+    useDisclosureStore.setState({ open: { route: false } });
+    render(<RouteEditor />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows the warning badge while collapsed and keeps the body inert', () => {
+    store().addStop({ label: 'A', arriveDate: '2026-05-05', departDate: '2026-05-01' });
+    useDisclosureStore.setState({ open: { route: false } });
+    const { container } = render(<RouteEditor />);
+    expect(screen.getByText('1 warning')).toBeInTheDocument();
+    expect(container.querySelector('.disclosure-body')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('shows the warning badge while open', () => {
+    store().addStop({ label: 'A', arriveDate: '2026-05-05', departDate: '2026-05-01' });
+    render(<RouteEditor />);
+    expect(screen.getByText('1 warning')).toBeInTheDocument();
+  });
+
+  it('summarises the route while collapsed', () => {
+    store().addStop({ label: 'Paris' });
+    store().addStop({ label: 'Rome' });
+    store().addStop({ label: 'Lisbon' });
+    useDisclosureStore.setState({ open: { route: false } });
+    const { container } = render(<RouteEditor />);
+    const summary = container.querySelector('.disclosure-summary');
+    expect(summary).toHaveTextContent('Paris');
+    expect(summary).toHaveTextContent('Rome');
+    expect(summary).toHaveTextContent('Lisbon');
+    expect(screen.getByText(/3 stops/)).toBeInTheDocument();
+  });
+
+  it('shows No stops while collapsed and empty, and no summary while open', () => {
+    useDisclosureStore.setState({ open: { route: false } });
+    const { unmount } = render(<RouteEditor />);
+    expect(screen.getByText('No stops')).toBeInTheDocument();
+    unmount();
+    useDisclosureStore.setState({ open: { route: true } });
+    render(<RouteEditor />);
+    expect(screen.queryByText('No stops')).not.toBeInTheDocument();
+  });
+
+  it('persists the toggled state to the disclosure store', () => {
+    render(<RouteEditor />);
+    fireEvent.click(toggle());
+    expect(useDisclosureStore.getState().open.route).toBe(false);
+    fireEvent.click(toggle());
+    expect(useDisclosureStore.getState().open.route).toBe(true);
+  });
+
+  it('keeps a dirty stop edit when collapsed because the body stays mounted', () => {
+    store().addStop({ label: 'Rome' });
+    const { container } = render(<RouteEditor />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Rome' }));
+    fireEvent.change(screen.getAllByLabelText('Stop name')[0]!, { target: { value: 'Roma' } });
+    const dirty = useDraftStore.getState().dirtyDrafts;
+    expect(dirty).toBeGreaterThan(0);
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(useDraftStore.getState().dirtyDrafts).toBe(dirty);
+    expect(container.querySelector('input[value="Roma"]')).not.toBeNull();
   });
 });
 

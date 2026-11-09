@@ -1,9 +1,11 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChartPie } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import CostShareBar, { type CostShareItem } from '@/components/CostShareBar';
 import { getStopLabels } from '@/store/tripRoute';
+import DisclosureRow from '@/components/DisclosureRow';
 import SegmentedControl from '@/components/SegmentedControl';
+import { useDisclosure } from '@/store/disclosureStore';
 import { formatCurrency, formatNumber } from '@/i18n/format';
 import { useResolvedTheme } from '@/store/theme';
 import {
@@ -41,10 +43,7 @@ export default function CostBreakdown({ breakdown, stops, costCount, defaultOpen
   const { t } = useTranslation();
   const theme = useResolvedTheme();
   const [view, setView] = useState<View>('location');
-  const [openState, setOpen] = useState(defaultOpen);
-  const open = openState || lockOpen;
-  const headingId = useId();
-  const bodyId = useId();
+  const [open, setOpen] = useDisclosure('cost-breakdown', defaultOpen);
 
   const { currency, total, missingRateCurrencies, excludedCostIds, unassignedCount } = breakdown;
   const rows = view === 'location' ? breakdown.byLocation : breakdown.byType;
@@ -109,54 +108,39 @@ export default function CostBreakdown({ breakdown, stops, costCount, defaultOpen
   }
 
   return (
-    <section className={`cb${open ? '' : ' cb-collapsed'}`} aria-labelledby={headingId} data-testid="cost-breakdown">
-      <div className="cb-head">
-        <h3 id={headingId} className="cb-title">
-          <button
-            type="button"
-            className="cb-toggle"
-            aria-expanded={open}
-            aria-controls={bodyId}
-            onClick={() => { if (!lockOpen) setOpen(!open); }}
-          >
-            <ChevronDown className="cb-chevron" size={16} aria-hidden="true" />
-            {t('breakdownTitle')}
-          </button>
-        </h3>
-        {open && (
-          <SegmentedControl<View>
-            semantics="radio"
-            size="sm"
-            className="segmented-labelled"
-            aria-label={t('breakdownViewLabel')}
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'location', label: t('breakdownByLocation') },
-              { value: 'type', label: t('breakdownByType') },
-            ]}
-          />
+    <DisclosureRow
+      title={t('breakdownTitle')}
+      icon={ChartPie}
+      open={open}
+      onOpenChange={setOpen}
+      lockOpen={lockOpen}
+      className="cb"
+      data-testid="cost-breakdown"
+      actions={(
+        <SegmentedControl<View>
+          semantics="radio"
+          size="sm"
+          className="segmented-labelled"
+          aria-label={t('breakdownViewLabel')}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'location', label: t('breakdownByLocation') },
+            { value: 'type', label: t('breakdownByType') },
+          ]}
+        />
+      )}
+    >
+      <div>
+        {body}
+        {!noGroups && view === 'location' && unassignedCount > 0 && total !== null && (
+          <p className="cb-hint" data-testid="breakdown-unassigned">{t('breakdownUnassignedHint', { count: unassignedCount })}</p>
         )}
+        {!noGroups && excludedCostIds.length > 0 && (
+          <p className="cb-hint" data-testid="breakdown-excluded">{t('breakdownExcluded', { count: excludedCostIds.length })}</p>
+        )}
+        {children}
       </div>
-      <div
-        id={bodyId}
-        className={`cb-expand${open ? ' is-open' : ''}`}
-        aria-hidden={!open}
-        inert={!open}
-      >
-        <div className="cb-expand-content">
-          <div>
-            {body}
-            {!noGroups && view === 'location' && unassignedCount > 0 && total !== null && (
-              <p className="cb-hint" data-testid="breakdown-unassigned">{t('breakdownUnassignedHint', { count: unassignedCount })}</p>
-            )}
-            {!noGroups && excludedCostIds.length > 0 && (
-              <p className="cb-hint" data-testid="breakdown-excluded">{t('breakdownExcluded', { count: excludedCostIds.length })}</p>
-            )}
-            {children}
-          </div>
-        </div>
-      </div>
-    </section>
+    </DisclosureRow>
   );
 }

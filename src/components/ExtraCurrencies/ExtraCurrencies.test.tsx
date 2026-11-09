@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import ExtraCurrencies from '@/components/ExtraCurrencies';
+import { useDisclosureStore } from '@/store/disclosureStore';
 import { useTripStore } from '@/store/tripStore';
 import { CURRENCIES } from '@/store/types';
 
@@ -140,5 +141,63 @@ describe('ExtraCurrencies', () => {
 
     expandPanel();
     expect(screen.queryByRole('combobox', { name: 'Add currency' })).not.toBeInTheDocument();
+  });
+
+  it('shows "None" as the closed summary when there are no extra currencies', () => {
+    render(<ExtraCurrencies />);
+
+    expect(screen.getByText('None')).toBeInTheDocument();
+  });
+
+  it('lists the extra currency codes in the closed summary', () => {
+    act(() => {
+      store().addExtraCurrency('JPY');
+      store().addExtraCurrency('AUD');
+    });
+    render(<ExtraCurrencies />);
+
+    const sorted = store().extraCurrencies.join(', ');
+    expect(sorted).toContain(', ');
+    expect(screen.getByText(sorted)).toBeInTheDocument();
+  });
+
+  it('updates the closed summary after adding a currency', () => {
+    render(<ExtraCurrencies />);
+    expandPanel();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Add currency' }));
+    fireEvent.click(screen.getByRole('option', { name: 'JPY' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Extra currencies' }));
+
+    expect(screen.getByText('JPY', { selector: '.disclosure-summary' })).toBeInTheDocument();
+  });
+
+  it('keeps the summary out of the toggle accessible name', () => {
+    render(<ExtraCurrencies />);
+
+    expect(screen.getByRole('button', { name: 'Extra currencies' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /None/ })).not.toBeInTheDocument();
+  });
+
+  it('hides the summary while open', () => {
+    render(<ExtraCurrencies />);
+    expandPanel();
+
+    expect(screen.queryByText('None')).not.toBeInTheDocument();
+  });
+
+  it('mounts open when the stored disclosure state is open', () => {
+    act(() => useDisclosureStore.setState({ open: { 'extra-currencies': true } }));
+    render(<ExtraCurrencies />);
+
+    expect(screen.getByRole('button', { name: 'Extra currencies' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('persists toggling to the disclosure store', () => {
+    render(<ExtraCurrencies />);
+    expandPanel();
+    expect(useDisclosureStore.getState().open['extra-currencies']).toBe(true);
+
+    expandPanel();
+    expect(useDisclosureStore.getState().open['extra-currencies']).toBe(false);
   });
 });

@@ -165,7 +165,7 @@ export default function CostSummary() {
               justifyContent: 'space-between',
               borderTop: '1px solid var(--border)',
               marginTop: 12,
-              paddingTop: 10,
+              padding: '14px 0',
             }}
           >
             <span>{t('tripTotal')}</span>
@@ -223,7 +223,7 @@ export default function CostSummary() {
         {tripRatesQuery.data && (
           <div
             data-testid="rates-disclaimer"
-            style={{ borderTop: '1px solid var(--border)', marginTop: 12, paddingTop: 10 }}
+            className="rates-disclaimer"
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               <button

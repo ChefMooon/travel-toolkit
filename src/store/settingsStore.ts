@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ExportSchema, FileNamePreset } from '@/lib/xlsx/types';
+import { safeStorage } from './safeStorage';
 import { isThemePreference, type ThemePreference } from './themePreference';
 import { APP_LANGUAGES, mapBrowserLanguage, type AppLanguage } from '@/i18n/languages';
 import type { Region } from './types';
@@ -94,31 +95,6 @@ function browserLanguage(): AppLanguage {
 }
 function isPreferredCurrency(value: unknown): value is string { return typeof value === 'string' && /^[A-Z]{3}$/.test(value); }
 function isPreferredRegion(value: unknown): value is Region | null { return value === null || (typeof value === 'string' && REGION_LIST.includes(value as Region)); }
-
-const safeStorage: StateStorage = {
-  getItem: (name) => {
-    try {
-      return window.localStorage.getItem(name);
-    } catch (error) {
-      console.error(`Unable to read ${name} from local storage.`, error);
-      return null;
-    }
-  },
-  setItem: (name, value) => {
-    try {
-      window.localStorage.setItem(name, value);
-    } catch (error) {
-      console.error(`Unable to write ${name} to local storage.`, error);
-    }
-  },
-  removeItem: (name) => {
-    try {
-      window.localStorage.removeItem(name);
-    } catch (error) {
-      console.error(`Unable to remove ${name} from local storage.`, error);
-    }
-  },
-};
 
 const initialThemePreference = readLegacyTripTheme() ?? 'light';
 

@@ -234,3 +234,90 @@ Keep all page entrance motion covered by that preference.
 | `.ie-settings-modal` | `src/index.css` | Settings modal; transparent track |
 | `.timezone-config-modal-scroll` | `src/index.css` | Timezone modal inner scroll area |
 | `.forecast-day-strip` | `src/index.css` | Horizontal day strip; 8px height |
+
+## Disclosure rows
+
+Every collapsible section header uses [`DisclosureRow`](../src/components/DisclosureRow/DisclosureRow.tsx).
+Do not hand-roll chevron, expand/collapse, or disclosure CSS. The component's
+JSDoc is the authoritative API reference.
+
+### Props
+
+| Prop | Description |
+|---|---|
+| `title` | Visible heading text; also the toggle button's accessible name. |
+| `open`, `onOpenChange` | Controlled state; the caller owns it. |
+| `headingLevel` | `2`, `3` or `4`. Defaults to `3`. |
+| `icon` | Optional leading Lucide icon, 14px, decorative. |
+| `info` | Tooltip text shown from an info button; also that button's `aria-label`. |
+| `status` | Right-aligned summary, rendered outside the toggle button. |
+| `actions` | Right-aligned controls, rendered only while effectively open. |
+| `lockOpen` | Forces the row open. The toggle becomes a no-op and never calls `onOpenChange`. |
+| `className` | Appended to the root `.disclosure` element's class list. |
+| `data-testid` | Test hook on the root `<section>`. |
+| `children` | Body content, always mounted. |
+
+### Rules
+
+- **Status stays outside the toggle.** `status` (and `info` and `actions`) are
+  siblings of the toggle button. The status is linked with `aria-describedby`,
+  so the toggle's accessible name is always exactly `title`. Tests and screen
+  readers depend on this. Never move status or actions inside the button.
+- **Controlled state, persisted globally.** Pass `open` and `onOpenChange` from
+  `useDisclosure(id, defaultOpen)` in
+  [`disclosureStore.ts`](../src/store/disclosureStore.ts). Add each new row's id
+  to the `DisclosureId` union in that file.
+- **Default resolved once at mount.** `defaultOpen` is read on mount only. A
+  stored value always wins, so a row never auto-opens or closes while the user
+  works.
+- **`lockOpen` does not write state.** It only forces the displayed state open.
+  It must not overwrite the stored value, so the user's preference returns when
+  the lock is released.
+- **Body stays mounted.** A collapsed body is hidden with `aria-hidden` and
+  `inert` but remains in the DOM, so drafts and component state survive collapse.
+- **Global UI preference, not trip data.** Disclosure state is stored under the
+  `travel-toolkit-ui-state` key and is shared across trips. Do not store it in
+  trip data.
+
+### Visual rules
+
+- **Heading.** The title is 12px, weight 800, uppercase, `0.07em` letter-spacing,
+  and `--text-2`.
+- **Spacing.** `.disclosure` sets `--disclosure-pad-x: 16px`, which pads both the
+  head and the body. The flush variant sets `--disclosure-pad-x: 0` on the row, as
+  `.cb.disclosure` does, so content aligns with the container edge. Do not use
+  `--disclosure-pad-y` in new rules: it is defined (12px) but no rule in the block
+  reads it.
+- **Dividers come from the container.** The row draws no divider of its own. The
+  trip information container adds one with `.trip-information-content > .disclosure`.
+- **Expand motion.** The body animates `grid-template-rows` from `0fr` to `1fr` over
+  250ms, and the chevron rotates over 0.15s. Both transitions are gated by
+  `prefers-reduced-motion: no-preference`, and `reduce` removes them. Clipping is
+  released once open so popovers inside the body are not cut off.
+- **RTL.** The collapsed chevron rotates `+90deg` instead of `-90deg` under
+  `:dir(rtl)`, and `.disclosure-sep` separators are mirrored with `scaleX(-1)`.
+- **Focus.** The toggle uses the global `:focus-visible` ring. Do not add local
+  `:focus-visible` rules to disclosure classes.
+- **Badge.** `.disclosure-badge` has `--text` on an `--accent-soft` background with a
+  `--border-2` border. Forced colors replace the border with `CanvasText`.
+
+### Token reference
+
+| Token | Role |
+|---|---|
+| `--disclosure-pad-x` | Horizontal padding for head and body: 16px on `.disclosure`, 0 on the flush variant |
+| `--disclosure-pad-y` | Defined as 12px on `.disclosure`; not read by any rule in the block |
+| `--text-2` | Title and info button color |
+| `--text-3` | Status text color |
+| `--text` | Hover color for the toggle and info button; badge text |
+| `--accent-soft` | Badge background |
+| `--border-2` | Badge border |
+| `--border` | Divider on `.trip-information-content > .disclosure` |
+
+### Existing implementations
+
+| Selector | File | Notes |
+|---|---|---|
+| `.disclosure` | `src/components/ExtraCurrencies/ExtraCurrencies.tsx` | Extra currencies. `status` shows the added codes, or a "none" label, and is hidden while open. Has an `info` tooltip. |
+| `.disclosure` | `src/components/RouteEditor/RouteEditor.tsx` | Trip route. `status` shows the route preview and stop count, plus a `.disclosure-badge` warning count. While open, only the badge shows. Body wrapper is `.route-editor-body`. |
+| `.disclosure.cb` | `src/components/CostBreakdown/CostBreakdown.tsx` | Cost breakdown. Flush variant (`.cb.disclosure`, `--disclosure-pad-x: 0`). `actions` is the by-location / by-type view switcher. `lockOpen` is passed by `CostSummary.tsx` while the print dialog it opens is showing. |

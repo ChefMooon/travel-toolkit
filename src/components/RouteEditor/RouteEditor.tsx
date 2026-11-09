@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, GripVertical, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, GripVertical, MapPin, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
 import {
   DndContext,
   closestCenter,
@@ -22,13 +22,16 @@ import { useTripStore } from '@/store/tripStore';
 import { useDraftStore } from '@/store/draftStore';
 import { MAX_STOPS } from '@/store/types';
 import type { CostEntry, Stop } from '@/store/types';
+import { useDisclosure } from '@/store/disclosureStore';
 import { getRouteWarnings, type RouteWarning } from '@/store/tripRoute';
 import type { TFunction } from 'i18next';
+import DisclosureRow from '@/components/DisclosureRow';
 import DatePicker from '@/components/DatePicker/DatePicker';
 import Modal from '@/components/Modal';
 import ToolStatus from '@/components/ToolStatus';
 import { formatDateOnly } from '@/i18n/format';
 import StopIdentityFields from './StopIdentityFields';
+import { buildRoutePreview } from './routePreview';
 
 const DRAFT_KEY = 'route-stop';
 const ADD_DRAFT_KEY = 'route-stop-new';
@@ -160,6 +163,7 @@ export default function RouteEditor() {
   const setTripDates = useTripStore((s) => s.setTripDates);
   const setDraftDirty = useDraftStore((s) => s.setDraft);
 
+  const [open, setOpen] = useDisclosure('route', stops.length > 0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<StopDraft>({ label: '', code: '', arriveDate: '', departDate: '' });
   const [newStop, setNewStop] = useState({ label: '', code: '' });
@@ -259,67 +263,87 @@ export default function RouteEditor() {
   const deleting = stops.find((stop) => stop.id === deletingId);
   const showUseRouteDates = !tripStart && !tripEnd && !!routeDates;
 
+  const preview = buildRoutePreview(stops);
+  const badge = warnings.length > 0 ? (
+    <span className="disclosure-badge"><TriangleAlert size={12} aria-hidden="true" /> {t('routeWarningCount', { count: warnings.length })}</span>
+  ) : null;
+  const summary = stops.length === 0 ? (
+    <span className="disclosure-summary">{t('routeSummaryNone')}</span>
+  ) : (
+    <>
+      <span className="disclosure-summary">
+        {preview.map((item, index) => (
+          <Fragment key={index}>
+            {index > 0 && <span className="disclosure-sep" aria-hidden="true"> → </span>}
+            {item === '…' ? item : <bdi dir="auto">{item}</bdi>}
+          </Fragment>
+        ))}
+      </span>
+      <span className="route-summary-count">· {t('routeStopCount', { count: stops.length })}</span>
+    </>
+  );
+  const status = open ? badge ?? undefined : <>{summary}{badge}</>;
+
   return (
-    <section className="route-editor" aria-labelledby="route-heading">
-      <div className="route-header">
-        <h3 id="route-heading" className="route-title"><MapPin size={14} aria-hidden="true" /> {t('tripRoute')}</h3>
+    <DisclosureRow title={t('tripRoute')} icon={MapPin} open={open} onOpenChange={setOpen} status={status}>
+      <div className="route-editor-body">
+        {stops.length === 0 ? (
+          <p className="route-empty">{t('routeEmpty')}</p>
+        ) : (
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={stops.map((stop) => stop.id)} strategy={verticalListSortingStrategy}>
+              <ol className="route-list">
+                {stops.map((stop) => (
+                  <SortableStop
+                    key={stop.id}
+                    stop={stop}
+                    editing={editingId === stop.id}
+                    draft={draft}
+                    onDraftChange={setDraft}
+                    editDisabled={editDirty}
+                    onEdit={() => handleEdit(stop)}
+                    onSave={handleSave}
+                    onCancel={stopEditing}
+                    onDelete={() => handleDelete(stop)}
+                  />
+                ))}
+              </ol>
+            </SortableContext>
+          </DndContext>
+        )}
+        <div className="route-add">
+          <StopIdentityFields idPrefix="route-new" label={newStop.label} code={newStop.code} onChange={setNewStop} onSubmit={handleAdd} />
+          <button type="button" className="btn-add" onClick={handleAdd} disabled={atLimit || !newStop.label.trim()}>
+            <Plus size={12} aria-hidden="true" /> {t('addStop')}
+          </button>
+        </div>
+        {atLimit && <ToolStatus className="route-status">{t('stopLimitReached', { max: MAX_STOPS })}</ToolStatus>}
+        {warnings.length > 0 && (
+          <ul className="route-warnings">
+            {warnings.map((warning, index) => (
+              <li key={`${warning.type}-${index}`}><ToolStatus live={false} className="route-status">{warningText(warning, stops, t)}</ToolStatus></li>
+            ))}
+          </ul>
+        )}
+        {showUseRouteDates && routeDates && (
+          <button type="button" className="btn-add route-use-dates" onClick={() => setTripDates(routeDates.start, routeDates.end)}>
+            {t('useRouteDates')}
+          </button>
+        )}
+        {deleting && (
+          <Modal
+            icon={Trash2}
+            title={t('deleteStopTitle')}
+            body={t('deleteStopBody', { name: stopName(deleting), count: countLinkedCosts(costs, deleting.id) })}
+            confirmLabel={t('deleteStopConfirm')}
+            onConfirm={() => {
+              removeStop(deleting.id);
+              setDeletingId(null);
+            }}
+            onCancel={() => setDeletingId(null)}
+          />
+        )}
       </div>
-      {stops.length === 0 ? (
-        <p className="route-empty">{t('routeEmpty')}</p>
-      ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={stops.map((stop) => stop.id)} strategy={verticalListSortingStrategy}>
-            <ol className="route-list">
-              {stops.map((stop) => (
-                <SortableStop
-                  key={stop.id}
-                  stop={stop}
-                  editing={editingId === stop.id}
-                  draft={draft}
-                  onDraftChange={setDraft}
-                  editDisabled={editDirty}
-                  onEdit={() => handleEdit(stop)}
-                  onSave={handleSave}
-                  onCancel={stopEditing}
-                  onDelete={() => handleDelete(stop)}
-                />
-              ))}
-            </ol>
-          </SortableContext>
-        </DndContext>
-      )}
-      <div className="route-add">
-        <StopIdentityFields idPrefix="route-new" label={newStop.label} code={newStop.code} onChange={setNewStop} onSubmit={handleAdd} />
-        <button type="button" className="btn-add" onClick={handleAdd} disabled={atLimit || !newStop.label.trim()}>
-          <Plus size={12} aria-hidden="true" /> {t('addStop')}
-        </button>
-      </div>
-      {atLimit && <ToolStatus className="route-status">{t('stopLimitReached', { max: MAX_STOPS })}</ToolStatus>}
-      {warnings.length > 0 && (
-        <ul className="route-warnings">
-          {warnings.map((warning, index) => (
-            <li key={`${warning.type}-${index}`}><ToolStatus live={false} className="route-status">{warningText(warning, stops, t)}</ToolStatus></li>
-          ))}
-        </ul>
-      )}
-      {showUseRouteDates && routeDates && (
-        <button type="button" className="btn-add route-use-dates" onClick={() => setTripDates(routeDates.start, routeDates.end)}>
-          {t('useRouteDates')}
-        </button>
-      )}
-      {deleting && (
-        <Modal
-          icon={Trash2}
-          title={t('deleteStopTitle')}
-          body={t('deleteStopBody', { name: stopName(deleting), count: countLinkedCosts(costs, deleting.id) })}
-          confirmLabel={t('deleteStopConfirm')}
-          onConfirm={() => {
-            removeStop(deleting.id);
-            setDeletingId(null);
-          }}
-          onCancel={() => setDeletingId(null)}
-        />
-      )}
-    </section>
+    </DisclosureRow>
   );
 }

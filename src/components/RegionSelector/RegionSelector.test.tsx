@@ -2,7 +2,7 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import RegionSelector from '@/components/RegionSelector';
 
 vi.mock('@/store/tripStore', () => ({
@@ -61,8 +61,10 @@ describe('RegionSelector', () => {
     const content = container.querySelector('.trip-information-content');
 
     expect(screen.getByRole('heading', { name: 'Extra currencies', level: 3 })).toBeInTheDocument();
-    expect(content?.children[1]).toHaveClass('extra-currencies');
-    expect(content?.children[2]).toHaveClass('route-editor');
+    expect(content?.children[1]).toHaveClass('disclosure');
+    expect(within(content?.children[1] as HTMLElement).getByRole('heading', { name: 'Extra currencies' })).toBeInTheDocument();
+    expect(content?.children[2]).toHaveClass('disclosure');
+    expect(within(content?.children[2] as HTMLElement).getByRole('heading', { name: 'Route' })).toBeInTheDocument();
   });
 
   it('FE-REG-002 renders all region options', () => {
