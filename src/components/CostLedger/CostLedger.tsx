@@ -443,7 +443,7 @@ export default function CostLedger() {
           modifiers={[restrictToVerticalAxis]}
         >
           <table className="ledger">
-            <thead>
+            {(visibleCosts.length > 0 || isAdding) && <thead>
               <tr>
                   <th scope="col" style={{ width: 26 }}><span className="sr-only">{t('reorderCostColumn')}</span></th>
                   <th scope="col" style={{ width: 26 }}><span className="sr-only">{t('selectCostColumn')}</span></th>
@@ -457,7 +457,7 @@ export default function CostLedger() {
                   <th scope="col" style={{ width: 96 }}>{t('total')}</th>
                   <th scope="col" style={{ width: 90 }}><span className="sr-only">{t('actions')}</span></th>
               </tr>
-            </thead>
+            </thead>}
             <tbody>
               <SortableContext items={visibleIds} strategy={verticalListSortingStrategy}>
                 {visibleCosts.map((cost) =>

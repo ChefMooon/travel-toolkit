@@ -388,7 +388,7 @@ export default function CostRow({ cost, currencies, isSelected, onToggleSelect, 
         <button
           ref={whereChipRef}
           type="button"
-          className={`cost-where-chip${isUnassigned ? ' is-unassigned' : ''}`}
+          className={`cost-where-chip${isUnassigned ? ' is-unassigned' : ''}${whereDates ? ' has-date' : ''}`}
           aria-haspopup="dialog"
           aria-expanded={wherePopoverOpen}
           aria-controls={wherePopoverId}
