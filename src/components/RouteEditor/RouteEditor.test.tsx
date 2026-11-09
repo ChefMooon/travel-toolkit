@@ -267,6 +267,79 @@ describe('RouteEditor disclosure', () => {
   });
 });
 
+describe('RouteEditor clear buttons', () => {
+  const pickLhr = async (input: HTMLElement) => {
+    fireEvent.focus(input);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fireEvent.change(input, { target: { value: 'lhr' } });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('shows each X only while its input has text and clears it', () => {
+    render(<RouteEditor />);
+    expect(screen.queryByRole('button', { name: 'Clear stop name' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear code (optional)' })).not.toBeInTheDocument();
+    const name = screen.getByLabelText('Stop name');
+    const code = screen.getByLabelText('Code (optional)');
+    fireEvent.change(name, { target: { value: 'Tokyo' } });
+    fireEvent.change(code, { target: { value: 'HND' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear code (optional)' }));
+    expect(code).toHaveValue('');
+    expect(name).toHaveValue('Tokyo');
+    expect(code).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Clear code (optional)' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stop name' }));
+    expect(name).toHaveValue('');
+    expect(name).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Clear stop name' })).not.toBeInTheDocument();
+  });
+
+  it('clears an auto-filled code when the name is cleared with the X or by deleting the text', async () => {
+    render(<RouteEditor />);
+    const name = screen.getByLabelText('Stop name');
+    await pickLhr(name);
+    expect(screen.getByLabelText('Code (optional)')).toHaveValue('LHR');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stop name' }));
+    expect(name).toHaveValue('');
+    expect(screen.getByLabelText('Code (optional)')).toHaveValue('');
+
+    await pickLhr(name);
+    expect(screen.getByLabelText('Code (optional)')).toHaveValue('LHR');
+    fireEvent.change(name, { target: { value: '' } });
+    expect(screen.getByLabelText('Code (optional)')).toHaveValue('');
+  });
+
+  it('keeps an auto-filled code while the name is only edited, and keeps a typed code when the name is cleared', async () => {
+    render(<RouteEditor />);
+    const name = screen.getByLabelText('Stop name');
+    const code = screen.getByLabelText('Code (optional)');
+    await pickLhr(name);
+    fireEvent.change(name, { target: { value: 'Londo' } });
+    expect(code).toHaveValue('LHR');
+
+    fireEvent.change(name, { target: { value: '' } });
+    fireEvent.change(code, { target: { value: 'XYZ' } });
+    fireEvent.change(name, { target: { value: 'Somewhere' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stop name' }));
+    expect(code).toHaveValue('XYZ');
+  });
+
+  it('treats a code retyped after clearing as typed, not auto-filled', async () => {
+    render(<RouteEditor />);
+    const name = screen.getByLabelText('Stop name');
+    const code = screen.getByLabelText('Code (optional)');
+    await pickLhr(name);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear code (optional)' }));
+    fireEvent.change(code, { target: { value: 'LHR' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear stop name' }));
+    expect(code).toHaveValue('LHR');
+  });
+});
+
 describe('RouteEditor airport suggestions', () => {
   it('suggests airports, saves city plus code, and keeps custom text on Enter', async () => {
     render(<RouteEditor />);

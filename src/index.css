@@ -7833,6 +7833,12 @@ table.ledger .ledger-inline-field > .numeric-input {
   .route-add > .btn-add { justify-self: stretch; justify-content: center; }
 }
 .route-combobox { position: relative; }
+.route-input-wrap { position: relative; display: grid; }
+.route-input-wrap > .tool-input { padding-inline-end: 36px; }
+.route-input-clear { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; }
+.route-input-clear::after { content: ''; position: absolute; inset: -10px; }
+.route-input-clear:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .route-input-clear:hover { color: var(--text); background: var(--surface-2); } }
 /* The card only clips for its rounded corners (the header rounds itself), so let the suggestion list overflow it. */
 .card:has(.route-combobox) { overflow: visible; }
 .route-suggestion-list { position: absolute; top: calc(100% + 6px); left: 0; width: 100%; z-index: 20; list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--rule); border-radius: 12px; background: var(--card-paper); box-shadow: var(--shadow-lg); }

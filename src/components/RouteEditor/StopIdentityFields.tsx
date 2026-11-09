@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_STOP_CODE_LENGTH, MAX_STOP_LABEL_LENGTH } from '@/store/types';
@@ -28,6 +29,10 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const mounted = useRef(true);
+  // The code last filled in by picking a suggestion, so clearing the name can clear it too (a typed code is kept).
+  const autoCode = useRef('');
+  const labelInput = useRef<HTMLInputElement>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const listId = `${idPrefix}-suggestions`;
 
@@ -55,6 +60,7 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
   const close = () => { setOpen(false); setActiveIndex(-1); };
 
   const select = (option: AirportSuggestion) => {
+    autoCode.current = option.kind === 'airport' ? option.code : '';
     if (option.kind === 'airport') onChange({ label: option.city || option.name, code: option.code });
     else onChange({ label: option.city, code: '' });
     close();
@@ -89,6 +95,12 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
     onSubmit();
   };
 
+  const labelChanged = (nextLabel: string) => {
+    const dropAutoCode = nextLabel === '' && code !== '' && code === autoCode.current;
+    if (dropAutoCode) autoCode.current = '';
+    onChange({ label: nextLabel, code: dropAutoCode ? '' : code });
+  };
+
   const submitOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || !onSubmit) return;
     event.preventDefault();
@@ -99,7 +111,9 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
     <div className="route-identity-fields">
       <div className="route-field route-field-label route-combobox">
         <label htmlFor={`${idPrefix}-label`}>{t('stopName')}</label>
+        <div className="route-input-wrap">
         <input
+          ref={labelInput}
           id={`${idPrefix}-label`}
           className="tool-input"
           type="text"
@@ -114,7 +128,7 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
           aria-controls={listId}
           aria-activedescendant={expanded && activeIndex >= 0 ? `${idPrefix}-option-${activeIndex}` : undefined}
           onChange={(event) => {
-            onChange({ label: event.target.value, code });
+            labelChanged(event.target.value);
             setOpen(true);
             setActiveIndex(-1);
           }}
@@ -127,6 +141,16 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
           }}
           onKeyDown={handleLabelKeyDown}
         />
+        {label ? (
+          <button
+            type="button"
+            className="route-input-clear"
+            aria-label={t('clearField', { label: t('stopName').toLowerCase() })}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { labelChanged(''); close(); labelInput.current?.focus(); }}
+          ><X size={14} aria-hidden="true" /></button>
+        ) : null}
+        </div>
         {expanded ? (
           <ul id={listId} className="route-suggestion-list" role="listbox" aria-label={t('stopSuggestions')}>
             {suggestions.map((option, optionIndex) => (
@@ -161,7 +185,9 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
       </div>
       <div className="route-field route-field-code">
         <label htmlFor={`${idPrefix}-code`}>{t('stopCode')}</label>
+        <div className="route-input-wrap">
         <input
+          ref={codeInput}
           id={`${idPrefix}-code`}
           className="tool-input mono"
           type="text"
@@ -170,6 +196,15 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
           onChange={(event) => onChange({ label, code: event.target.value })}
           onKeyDown={submitOnEnter}
         />
+        {code ? (
+          <button
+            type="button"
+            className="route-input-clear"
+            aria-label={t('clearField', { label: t('stopCode').toLowerCase() })}
+            onClick={() => { autoCode.current = ''; onChange({ label, code: '' }); codeInput.current?.focus(); }}
+          ><X size={14} aria-hidden="true" /></button>
+        ) : null}
+        </div>
       </div>
     </div>
   );
