@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.0] - 2026-11-09
+
+### Added
+
+- Plan trips with route stops, airport search, and links between stops and trip costs; manage the route from a dedicated mobile Trip tab.
+- Add extra currencies to individual trips.
+- View cost breakdowns as a chart and print trip summaries for internal or client use.
+- See trip routes on saved-trip tickets.
+- Filter and organize costs with a location picker, date overrides, bulk assignment, and ledger filters.
+
+### Changed
+
+- Made trip rows and the route section collapsible, with clearer route and ledger controls.
+
+### Fixed
+
+- Prevented modal layout shifts caused by the scrollbar.
+
 ## [1.5.1] - 2026-11-03
 
 ### Added
