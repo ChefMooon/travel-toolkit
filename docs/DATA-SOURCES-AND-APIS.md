@@ -96,8 +96,24 @@ The rationale for using a generated snapshot instead of fetching the sheet at ru
 
 - Source: OurAirports open data, `airports.csv` from https://github.com/davidmegginson/ourairports-data (see https://ourairports.com/data/)
 - License: public domain. The data page states "All data is released to the Public Domain, and comes with no guarantee of accuracy or fitness for use." and the repository's LICENSE is the Unlicense ("This is free and unencumbered software released into the public domain.")
-- Only records with a 3-letter IATA code and type `large_airport`, `medium_airport` or `small_airport` are kept (no heliports, closed sites or code-less records); output is [src/features/trip/airports.generated.ts](../src/features/trip/airports.generated.ts)
+- Only named records with a 3-letter IATA code and type `large_airport`, `medium_airport` or `small_airport` are kept (no heliports, closed sites or code-less records). Duplicate IATA codes keep the record with the better airport rank. Output is [src/features/trip/airports.generated.ts](../src/features/trip/airports.generated.ts)
 - Regenerate manually with `npm run sync:airports`; there is no CI job for it
+
+#### Route stop suggestions
+
+The stop-name field in [StopIdentityFields](../src/components/RouteEditor/StopIdentityFields.tsx) accepts any text; suggestions are optional. Focusing the field lazily loads the generated airport data and builds an in-memory search index in [airportSearch.ts](../src/features/trip/airportSearch.ts). Search is local and makes no runtime network requests.
+
+Search ignores case and accents and collapses surrounding or repeated whitespace. It returns no suggestions for queries shorter than two characters and shows at most eight results. Airport matches include IATA-code prefixes and name or city prefixes at the beginning of a word. Results are ordered in these groups:
+
+1. Exact IATA-code matches.
+2. City-prefix matches for cities with at least one large or scheduled medium airport.
+3. Matching large and scheduled medium airports.
+4. Other city matches at the beginning of a word.
+5. Remaining matching airports.
+
+Within airport groups, lower rank comes first, then matches starting at the beginning of the code, name, or city, followed by airport name and IATA code. Cities are deduplicated by normalized city name and country. Ranks are: large airport (0), scheduled medium (1), unscheduled medium (2), scheduled small (3), and unscheduled small (4).
+
+Selecting an airport fills the stop label with its municipality (or airport name if no municipality is available) and fills its IATA code. Selecting a city fills the label and clears the code. Users can edit the code or enter a custom stop name without selecting a suggestion. The matching and ranking behavior is covered by [airportSearch.test.ts](../src/features/trip/airportSearch.test.ts).
 
 ## Browser and Runtime APIs
 
