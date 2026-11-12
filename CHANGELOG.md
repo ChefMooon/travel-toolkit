@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Made trip rows and the route section collapsible, with clearer route and ledger controls.
+- Saved trips, save slots, and settings are now stored in a sync-ready format. Existing data is upgraded automatically after a one-time backup in your browser, and data this version cannot read is set aside instead of being discarded.
+- Forecast date-range selection now uses the shared date picker for a more consistent experience.
 
 ### Fixed
 
@@ -53,7 +55,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Refreshed the theme selector and other segmented controls.
 - Dropdowns, popovers, and the settings panel share one floating-panel look.
 - Shared tool page, status, dialog, segmented-control, and popover components now back the tools, with a few behaviour changes: the timezone settings dialog now renders in a portal, dialogs lock page scroll, Escape closes only the top dialog and requires focus inside it, and the Forecast view toggle gains arrow-key navigation.
-- Saved trips, save slots and settings are now stored in a sync-ready format. Existing data is upgraded automatically after a one-time backup in your browser, and data this version cannot read is set aside instead of being discarded.
 - A saved trip is now recognised by an internal identity rather than only its trip ID: editing a trip's ID no longer turns it into a different trip, and importing an older workbook whose trip ID matches a saved trip now imports it as a separate trip.
 
 ### Fixed
