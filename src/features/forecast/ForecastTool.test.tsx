@@ -83,9 +83,93 @@ describe('ForecastTool', () => {
     render(<ForecastTool />);
 
     expect(screen.getByLabelText('Search destination')).toBeInTheDocument();
-    expect(screen.getByLabelText('From')).toBeInTheDocument();
-    expect(screen.getByLabelText('To')).toBeInTheDocument();
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    expect(from).toHaveAttribute('type', 'text');
+    expect(to).toHaveAttribute('type', 'text');
+    expect(from).toHaveValue(dateString(new Date()));
+    expect(to).toHaveValue(dateString(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 7)));
+    expect(screen.getByRole('button', { name: 'Choose from' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose to' })).toBeInTheDocument();
     expect(screen.queryByText('No matching destinations found.')).not.toBeInTheDocument();
+  });
+
+  it('enforces date lower bounds and keeps invalid edits out of forecast queries', () => {
+    vi.setSystemTime(new Date(2026, 2, 15, 12));
+    render(<ForecastTool />);
+
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from' }));
+    expect(screen.getByRole('button', { name: /March 14, 2026/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /March 16, 2026/ }));
+    expect(from).toHaveValue('2026-03-16');
+    expect(useClimateData).toHaveBeenLastCalledWith(null, '2026-03-16', '2026-03-22');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose to' }));
+    expect(screen.getByRole('button', { name: /March 15, 2026/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /March 20, 2026/ }));
+    expect(to).toHaveValue('2026-03-20');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from' }));
+    fireEvent.click(screen.getByRole('button', { name: /March 24, 2026/ }));
+    expect(from).toHaveValue('2026-03-24');
+    expect(to).toHaveValue('2026-03-24');
+    expect(useClimateData).toHaveBeenLastCalledWith(null, '2026-03-24', '2026-03-24');
+
+    fireEvent.change(from, { target: { value: '2026-03-14' } });
+    expect(from).toHaveValue('2026-03-14');
+    expect(from).toHaveAttribute('aria-invalid', 'true');
+    expect(useClimateData).toHaveBeenLastCalledWith(null, '2026-03-24', '2026-03-24');
+    fireEvent.change(from, { target: { value: '2026-03-25' } });
+    expect(from).toHaveValue('2026-03-25');
+    expect(to).toHaveValue('2026-03-25');
+    expect(useClimateData).toHaveBeenLastCalledWith(null, '2026-03-25', '2026-03-25');
+    fireEvent.change(to, { target: { value: 'not-a-date' } });
+    expect(to).toHaveValue('not-a-date');
+    expect(to).toHaveAttribute('aria-invalid', 'true');
+    expect(useClimateData).toHaveBeenLastCalledWith(null, '2026-03-25', '2026-03-25');
+  });
+
+  it('shows accessible errors for malformed and out-of-range date drafts and clears them when corrected', () => {
+    vi.setSystemTime(new Date(2026, 2, 15, 12));
+    render(<ForecastTool />);
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    const fromMessage = 'Enter a valid From date on or after today (YYYY-MM-DD).';
+    const toMessage = 'Enter a valid To date on or after From (YYYY-MM-DD).';
+
+    expect(screen.queryByText(fromMessage)).not.toBeInTheDocument();
+    expect(screen.queryByText(toMessage)).not.toBeInTheDocument();
+    fireEvent.change(from, { target: { value: 'bad-date' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(fromMessage);
+    expect(from).toHaveAttribute('aria-invalid', 'true');
+    expect(from).toHaveAccessibleDescription(expect.stringContaining(fromMessage));
+    expect(to).not.toHaveAttribute('aria-invalid');
+
+    fireEvent.change(from, { target: { value: '2026-03-14' } });
+    expect(screen.getByText(fromMessage)).toBeVisible();
+    fireEvent.change(to, { target: { value: '2026-03-14' } });
+    expect(screen.getByText(toMessage)).toBeVisible();
+    expect(to).toHaveAttribute('aria-invalid', 'true');
+    expect(to).toHaveAccessibleDescription(expect.stringContaining(toMessage));
+    fireEvent.change(to, { target: { value: 'not-a-date' } });
+    expect(screen.getByText(toMessage)).toBeVisible();
+
+    fireEvent.change(from, { target: { value: '2026-03-15' } });
+    expect(from).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(fromMessage)).not.toBeInTheDocument();
+    fireEvent.change(to, { target: { value: '2026-03-22' } });
+    expect(to).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(toMessage)).not.toBeInTheDocument();
+  });
+
+  it('localizes date validation feedback', async () => {
+    render(<ForecastTool />);
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'invalid' } });
+    await act(async () => { await activateLanguage('fr-CA'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Saisissez une date de début valide à partir d’aujourd’hui (AAAA-MM-JJ).');
+    await act(async () => { await activateLanguage('en'); });
   });
 
   it('FE-FOR-002 typing in search shows suggestion list from geocode results', () => {
@@ -178,18 +262,134 @@ describe('ForecastTool', () => {
   });
 
   it('FE-FOR-007 events section appears when events overlap the selected date range', () => {
+    vi.setSystemTime(new Date(2026, 1, 10, 12));
     (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
     (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue(readyClimateQuery);
     render(<ForecastTool />);
 
     // Select Barcelona
     selectFirstSuggestion();
+    expect(screen.queryByText('Mobile World Congress')).not.toBeInTheDocument();
 
     // Change date range to overlap Barcelona's MWC event (02-24 to 02-27)
-    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-02-24' } });
-    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-02-27' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from' }));
+    fireEvent.click(screen.getByRole('button', { name: /February 24, 2026/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose to' }));
+    fireEvent.click(screen.getByRole('button', { name: /February 27, 2026/ }));
 
     expect(screen.getByText('Events During Your Dates')).toBeInTheDocument();
+    expect(screen.getByText('Mobile World Congress')).toBeInTheDocument();
+  });
+
+  it('hides date-dependent results while either date draft differs from its committed value', () => {
+    vi.setSystemTime(new Date(2026, 1, 24, 12));
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-02-24', dateTo: '2026-03-03' },
+    });
+    render(<ForecastTool />);
+    selectFirstSuggestion();
+
+    const expectResults = () => {
+      expect(screen.getByText('Climate Summary')).toBeInTheDocument();
+      expect(screen.getByText('Mobile World Congress')).toBeInTheDocument();
+    };
+    const expectNoResults = () => {
+      expect(screen.queryByText('Climate Summary')).not.toBeInTheDocument();
+      expect(screen.queryByText('Mobile World Congress')).not.toBeInTheDocument();
+      expect(screen.queryByText('Loading climate data...')).not.toBeInTheDocument();
+    };
+    expectResults();
+
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-02-23' } });
+    expectNoResults();
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-02-24', '2026-03-03');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-02-24' } });
+    expectResults();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear to' }));
+    expectNoResults();
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-02-24', '2026-03-03');
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-03-03' } });
+    expectResults();
+  });
+
+  it('commits a To draft when moving From earlier makes it valid', () => {
+    vi.setSystemTime(new Date(2026, 2, 15, 12));
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-03-20', dateTo: '2026-03-22' },
+    });
+    const { rerender } = render(<ForecastTool />);
+    selectFirstSuggestion();
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    fireEvent.change(from, { target: { value: '2026-03-20' } });
+    expect(screen.getByText('Climate Summary')).toBeInTheDocument();
+
+    fireEvent.change(to, { target: { value: '2026-03-18' } });
+    expect(to).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText('Climate Summary')).not.toBeInTheDocument();
+    fireEvent.change(from, { target: { value: '2026-03-19' } });
+    expect(to).toHaveAttribute('aria-invalid', 'true');
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-03-19', '2026-03-22');
+
+    fireEvent.change(from, { target: { value: '2026-03-15' } });
+    expect(to).not.toHaveAttribute('aria-invalid');
+    expect(to).toHaveValue('2026-03-18');
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-03-15', '2026-03-18');
+    expect(screen.queryByText('Climate Summary')).not.toBeInTheDocument();
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-03-15', dateTo: '2026-03-18' },
+    });
+    rerender(<ForecastTool />);
+    expect(screen.getByText('Climate Summary')).toBeInTheDocument();
+  });
+
+  it.each(['not-a-date', '2026-02-09', ''])('preserves invalid To draft %j when From passes committed To', (draft) => {
+    vi.setSystemTime(new Date(2026, 1, 10, 12));
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-02-10', dateTo: '2026-02-17' },
+    });
+    const { rerender } = render(<ForecastTool />);
+    selectFirstSuggestion();
+    const from = screen.getByLabelText('From');
+    const to = screen.getByLabelText('To');
+    const toMessage = 'Enter a valid To date on or after From (YYYY-MM-DD).';
+    expect(screen.getByText('Climate Summary')).toBeInTheDocument();
+
+    fireEvent.change(to, { target: { value: draft } });
+    fireEvent.change(from, { target: { value: '2026-02-24' } });
+    expect(to).toHaveValue(draft);
+    expect(to).toHaveAttribute('aria-invalid', 'true');
+    expect(to).toHaveAccessibleDescription(expect.stringContaining(toMessage));
+    expect(screen.getByText(toMessage)).toBeVisible();
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-02-24', '2026-02-24');
+
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-02-24', dateTo: '2026-02-24' },
+    });
+    rerender(<ForecastTool />);
+    expect(screen.queryByText('Climate Summary')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mobile World Congress')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading climate data...')).not.toBeInTheDocument();
+
+    fireEvent.change(to, { target: { value: '2026-02-27' } });
+    expect(to).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(toMessage)).not.toBeInTheDocument();
+    expect(useClimateData).toHaveBeenLastCalledWith(mockLocation, '2026-02-24', '2026-02-27');
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: { ...mockClimateSummary, dateFrom: '2026-02-24', dateTo: '2026-02-27' },
+    });
+    rerender(<ForecastTool />);
+    expect(screen.getByText('Climate Summary')).toBeInTheDocument();
     expect(screen.getByText('Mobile World Congress')).toBeInTheDocument();
   });
 

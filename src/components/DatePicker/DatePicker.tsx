@@ -9,7 +9,7 @@ import { isValidDateOnly } from './dateUtils';
 import { useTranslation } from 'react-i18next';
 import { activeLocale, formatDateOnly } from '@/i18n/format';
 
-type Props = { id: string; label: string; value: string; onChange: (value: string) => void; invalid?: boolean; describedBy?: string; showToday?: boolean; onOpenChange?: (open: boolean) => void; rangeStart?: string; rangeEnd?: string };
+type Props = { id: string; label: string; value: string; onChange: (value: string) => void; invalid?: boolean; describedBy?: string; showToday?: boolean; onOpenChange?: (open: boolean) => void; rangeStart?: string; rangeEnd?: string; minDate?: string };
 type View = { year: number; month: number };
 const hiddenPopupStyle: React.CSSProperties = { position: 'fixed', visibility: 'hidden' };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -25,8 +25,10 @@ const monthView = (view: View, amount: number) => {
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
 };
 
-export default function DatePicker({ id, label, value, onChange, invalid, describedBy, showToday = false, onOpenChange, rangeStart, rangeEnd }: Props) {
+export default function DatePicker({ id, label, value, onChange, invalid, describedBy, showToday = false, onOpenChange, rangeStart, rangeEnd, minDate }: Props) {
   const { t } = useTranslation();
+  const minimum = minDate && isValidDateOnly(minDate) ? minDate : '';
+  const isDateSelectable = (iso: string) => !minimum || iso >= minimum;
   const start = rangeStart && isValidDateOnly(rangeStart) ? rangeStart : '';
   const end = rangeEnd && isValidDateOnly(rangeEnd) ? rangeEnd : '';
   // A reversed pair is ignored rather than guessed at.
@@ -60,6 +62,8 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
     const count = dateAt(view.year, view.month + 1, 0).getUTCDate();
     return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1), ...Array((7 - ((first + count) % 7)) % 7).fill(null)];
   }, [view]);
+  const focusableDay = days.find((day): day is number => day !== null && isDateSelectable(fromParts(view.year, view.month + 1, day)));
+  const activeFocusDay = isDateSelectable(fromParts(view.year, view.month + 1, focusDay)) ? focusDay : focusableDay;
   const setCalendarMonth = (next: View, day = focusDay) => {
     pendingFocus.current = true;
     setView(next);
@@ -108,17 +112,24 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
     if (!open || !grid.current) return;
     if (keepHeaderFocus.current) { keepHeaderFocus.current = false; return; }
     if (pendingFocus.current) pendingFocus.current = false;
-    grid.current.querySelector<HTMLButtonElement>(`[data-day="${focusDay}"]`)?.focus({ preventScroll: true });
+    (grid.current.querySelector<HTMLButtonElement>('[tabindex="0"]:not(:disabled)') ?? grid.current)?.focus({ preventScroll: true });
   }, [open, view, focusDay]);
-  const choose = (day: number) => { onChange(fromParts(view.year, view.month + 1, day)); setOpen(false); trigger.current?.focus(); };
+  const choose = (day: number) => {
+    const iso = fromParts(view.year, view.month + 1, day);
+    if (!isDateSelectable(iso)) return;
+    onChange(iso);
+    setOpen(false);
+    trigger.current?.focus();
+  };
   const handleGridKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const currentDay = activeFocusDay ?? focusDay;
     let offset = 0;
     if (event.key === 'ArrowRight') offset = 1;
     else if (event.key === 'ArrowLeft') offset = -1;
     else if (event.key === 'ArrowDown') offset = 7;
     else if (event.key === 'ArrowUp') offset = -7;
-    else if (event.key === 'Home') offset = -dateAt(view.year, view.month, focusDay).getUTCDay();
-    else if (event.key === 'End') offset = 6 - dateAt(view.year, view.month, focusDay).getUTCDay();
+    else if (event.key === 'Home') offset = -dateAt(view.year, view.month, currentDay).getUTCDay();
+    else if (event.key === 'End') offset = 6 - dateAt(view.year, view.month, currentDay).getUTCDay();
     else if (event.key === 'PageDown' || event.key === 'PageUp') {
       event.preventDefault();
       const next = monthView(view, event.key === 'PageDown' ? (event.shiftKey ? 12 : 1) : (event.shiftKey ? -12 : -1));
@@ -126,7 +137,8 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
       return;
     } else return;
     event.preventDefault();
-    const date = dateAt(view.year, view.month, focusDay + offset);
+    const date = dateAt(view.year, view.month, currentDay + offset);
+    if (!isDateSelectable(fromParts(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()))) return;
     const next = { year: date.getUTCFullYear(), month: date.getUTCMonth() };
     if (next.year !== view.year || next.month !== view.month) setCalendarMonth(next, date.getUTCDate());
     else { setFocusDay(date.getUTCDate()); grid.current?.querySelector<HTMLButtonElement>(`[data-day="${date.getUTCDate()}"]`)?.focus({ preventScroll: true }); }
@@ -169,15 +181,15 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
         <button type="button" aria-label={t('nextMonth')} onClick={() => setCalendarMonth(monthView(view, 1))}><ChevronRight size={18} /></button>
       </div>
       <div className="date-picker-weekdays" aria-hidden="true">{weekdays.map((day, index) => <span key={index}>{day}</span>)}</div>
-      <div className="date-picker-grid" role="grid" aria-label={monthLabel} aria-rowcount={days.length / 7} ref={grid} onKeyDown={handleGridKey}>
+      <div className="date-picker-grid" role="grid" aria-label={monthLabel} aria-rowcount={days.length / 7} ref={grid} tabIndex={-1} onKeyDown={handleGridKey}>
         {Array.from({ length: days.length / 7 }, (_, row) => <div role="row" className="date-picker-row" key={row}>
           {days.slice(row * 7, row * 7 + 7).map((day, col) => <div role="gridcell" key={col} aria-selected={day ? value === fromParts(view.year, view.month + 1, day) : undefined}>
-            {day ? <button type="button" data-day={day} data-range={rangeMark(fromParts(view.year, view.month + 1, day))} tabIndex={day === focusDay ? 0 : -1} aria-label={new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'full', timeZone: 'UTC' }).format(dateAt(view.year, view.month, day)) + rangeSuffix(fromParts(view.year, view.month + 1, day))} aria-current={fromParts(view.year, view.month + 1, day) === today ? 'date' : undefined} onFocus={() => setFocusDay(day)} onClick={() => choose(day)}>{day}</button> : null}
+            {day ? <button type="button" data-day={day} data-range={rangeMark(fromParts(view.year, view.month + 1, day))} disabled={!isDateSelectable(fromParts(view.year, view.month + 1, day))} tabIndex={day === activeFocusDay ? 0 : -1} aria-label={new Intl.DateTimeFormat(activeLocale(), { dateStyle: 'full', timeZone: 'UTC' }).format(dateAt(view.year, view.month, day)) + rangeSuffix(fromParts(view.year, view.month + 1, day))} aria-current={fromParts(view.year, view.month + 1, day) === today ? 'date' : undefined} onFocus={() => setFocusDay(day)} onClick={() => choose(day)}>{day}</button> : null}
           </div>)}
         </div>)}
       </div>
       {rangeFooter && <div className="date-picker-range-legend">{rangeFooter}</div>}
-      {showToday && <div className="date-picker-footer"><button type="button" className="date-picker-today" onClick={() => {
+      {showToday && <div className="date-picker-footer"><button type="button" className="date-picker-today" disabled={!isDateSelectable(today)} onClick={() => {
         const current = new Date();
         onChange(fromParts(current.getFullYear(), current.getMonth() + 1, current.getDate()));
         setOpen(false);

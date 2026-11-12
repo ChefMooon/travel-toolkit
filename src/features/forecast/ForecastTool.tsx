@@ -33,6 +33,8 @@ import { useTranslation } from 'react-i18next';
 import ToolPage from '@/components/ToolPage';
 import ToolStatus from '@/components/ToolStatus';
 import type { TranslationKey } from '@/i18n';
+import DatePicker from '@/components/DatePicker/DatePicker';
+import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
 
 const FORECAST_GEOCODE_DEBOUNCE_MS = 500;
 
@@ -445,6 +447,8 @@ export default function ForecastTool() {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [dateFrom, setDateFrom] = useState(todayInput);
   const [dateTo, setDateTo] = useState(defaultToInput);
+  const [dateFromDraft, setDateFromDraft] = useState(todayInput);
+  const [dateToDraft, setDateToDraft] = useState(defaultToInput);
   const [localTime, setLocalTime] = useState('');
   const suggestionListRef = useRef<HTMLUListElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -486,7 +490,10 @@ export default function ForecastTool() {
     && !geocodeQuery.isFetching
     && !geocodeQuery.isError;
   const geocodeSuggestions = geocodeReady ? geocodeQuery.data ?? [] : [];
-  const currentClimateData = selectedLocation
+  const invalidDateFrom = !isValidDateOnly(dateFromDraft) || dateFromDraft < todayInput;
+  const invalidDateTo = !isValidDateOnly(dateToDraft) || dateToDraft < dateFrom;
+  const datesMatchDrafts = dateFromDraft === dateFrom && dateToDraft === dateTo;
+  const currentClimateData = datesMatchDrafts && selectedLocation
     && climateQuery.data?.location.id === selectedLocation.id
     && climateQuery.data.dateFrom === dateFrom
     && climateQuery.data.dateTo === dateTo
@@ -598,10 +605,20 @@ export default function ForecastTool() {
   };
 
   const handleDateFromChange = (value: string) => {
+    setDateFromDraft(value);
+    if (!isValidDateOnly(value) || value < todayInput) return;
     setDateFrom(value);
-    if (value > dateTo) {
+    if (isValidDateOnly(dateToDraft) && dateToDraft >= value) {
+      setDateTo(dateToDraft);
+    } else if (value > dateTo) {
       setDateTo(value);
+      if (dateToDraft === dateTo) setDateToDraft(value);
     }
+  };
+
+  const handleDateToChange = (value: string) => {
+    setDateToDraft(value);
+    if (isValidDateOnly(value) && value >= dateFrom) setDateTo(value);
   };
 
   return (
@@ -670,28 +687,28 @@ export default function ForecastTool() {
               ) : null}
             </div>
 
-            <label className="tool-field">
-              <span className="tool-label">{t('forecastDateFrom')}</span>
-              <input
-                className="tool-input"
-                type="date"
-                value={dateFrom}
-                min={todayInput}
-                onChange={(event) => handleDateFromChange(event.target.value)}
-              />
-            </label>
+            <DatePicker
+              id="forecast-date-from"
+              label={t('forecastDateFrom')}
+              value={dateFromDraft}
+              minDate={todayInput}
+              invalid={invalidDateFrom}
+              describedBy={invalidDateFrom ? 'forecast-date-from-error' : undefined}
+              onChange={handleDateFromChange}
+            />
 
-            <label className="tool-field">
-              <span className="tool-label">{t('forecastDateTo')}</span>
-              <input
-                className="tool-input"
-                type="date"
-                value={dateTo}
-                min={dateFrom}
-                onChange={(event) => setDateTo(event.target.value)}
-              />
-            </label>
+            <DatePicker
+              id="forecast-date-to"
+              label={t('forecastDateTo')}
+              value={dateToDraft}
+              minDate={dateFrom}
+              invalid={invalidDateTo}
+              describedBy={invalidDateTo ? 'forecast-date-to-error' : undefined}
+              onChange={handleDateToChange}
+            />
           </div>
+          {invalidDateFrom ? <ToolStatus id="forecast-date-from-error" tone="error">{t('forecastInvalidDateFrom')}</ToolStatus> : null}
+          {invalidDateTo ? <ToolStatus id="forecast-date-to-error" tone="error">{t('forecastInvalidDateTo')}</ToolStatus> : null}
           {!selectedLocation && searchInput.trim().length >= FORECAST_GEOCODE_MIN_QUERY_LENGTH && (!currentGeocodeQuery || (!geocodeQuery.isError && (geocodeQuery.isFetching || geocodeQuery.isPending || geocodeQuery.isPlaceholderData))) ? (
             <ToolStatus>{t('forecastSearchingDestinations')}</ToolStatus>
           ) : null}
@@ -733,9 +750,9 @@ export default function ForecastTool() {
       ) : null}
 
       {!selectedLocation ? <ToolStatus>{t('forecastSelectDestination')}</ToolStatus> : null}
-      {selectedLocation && (climateQuery.isPending || (climateQuery.isFetching && !currentClimateData)) ? <ToolStatus>{t('forecastLoadingClimate')}</ToolStatus> : null}
+      {selectedLocation && datesMatchDrafts && (climateQuery.isPending || (climateQuery.isFetching && !currentClimateData)) ? <ToolStatus>{t('forecastLoadingClimate')}</ToolStatus> : null}
 
-      {selectedLocation && climateQuery.isError ? (
+      {selectedLocation && datesMatchDrafts && climateQuery.isError ? (
         <div className="card">
           <div className="card-body tool-controls">
             <ToolStatus tone="error">{t('forecastLoadClimateError')}</ToolStatus>
@@ -746,7 +763,7 @@ export default function ForecastTool() {
         </div>
       ) : null}
 
-      {selectedLocation && matchedEvents.length > 0 ? (
+      {selectedLocation && datesMatchDrafts && matchedEvents.length > 0 ? (
         <div className="card">
           <div className="card-header card-header-inline-mobile">
             <p className="card-title">{t('forecastEventsDuringDates')}</p>

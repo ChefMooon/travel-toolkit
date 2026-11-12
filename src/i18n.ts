@@ -5,6 +5,8 @@ import { APP_LANGUAGES, LANGUAGES, type AppLanguage } from '@/i18n/languages';
 
 export const resources = {
   en: { translation: {
+    forecastInvalidDateFrom: 'Enter a valid From date on or after today (YYYY-MM-DD).',
+    forecastInvalidDateTo: 'Enter a valid To date on or after From (YYYY-MM-DD).',
     settings: 'Settings', measurement: 'Measurements', metric: 'Metric', imperial: 'Imperial', clock: 'Clock format', preferredCurrency: 'Preferred currency', language: 'Language', english: 'English',
     theme: 'Theme', hour12: '12 hour', hour24: '24 hour', preferredRegion: 'Preferred region', noPreferredRegion: 'No preferred region',
     newTripCurrencyHint: 'New trips use your preferred currency when it is available in the selected region; otherwise they use that region’s default.',

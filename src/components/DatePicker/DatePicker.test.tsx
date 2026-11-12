@@ -193,4 +193,15 @@ describe('DatePicker trip range', () => {
     open();
     expect(screen.getByRole('grid')).toHaveAttribute('aria-label', 'August 2031');
   });
+  it('disables dates before the optional minimum and does not select them', () => {
+    const onChange = vi.fn();
+    render(<DatePicker id="d" label="Cost date" value="2026-06-05" onChange={onChange} minDate="2026-06-05" />);
+    open();
+    const dayBeforeMinimum = screen.getByRole('button', { name: /June 4, 2026/ });
+    expect(dayBeforeMinimum).toBeDisabled();
+    fireEvent.click(dayBeforeMinimum);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /June 6, 2026/ }));
+    expect(onChange).toHaveBeenCalledWith('2026-06-06');
+  });
 });
