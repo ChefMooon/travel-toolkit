@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import type { TripSnapshot } from '@/store/types';
 import { exportWorkbook } from '../exportWorkbook';
 import { importWorkbook } from '../importWorkbook';
-import { SHEET_SUMMARY } from '../constants';
+import { META_LABELS, SHEET_SUMMARY } from '../constants';
 import { _resetIdCounter } from '../validate';
 
 const { mockWriteFile } = vi.hoisted(() => ({ mockWriteFile: vi.fn() }));
@@ -148,7 +148,7 @@ describe('extra currencies workbook support', () => {
 
     expect(summaryRows[extraRow]!.slice(0, 2)).toEqual(['Extra Currencies', 'JPY, THB']);
     expect(extraRow).toBeGreaterThan(0);
-    expect(blankRow).toBe(extraRow + 1);
+    expect(blankRow).toBe(extraRow + 1 + META_LABELS.length);
     expect(exchangeRatesRow).toBe(blankRow + 1);
 
     const { snapshot, warnings } = await importWorkbook(toFile(wb));
@@ -169,8 +169,9 @@ describe('extra currencies workbook support', () => {
     const summaryRows = sheetRows(three, SHEET_SUMMARY);
     expect(summaryRows.flat()).not.toContain('Extra Currencies');
     expect(summaryRows[7]?.[0]).toBe('Trip End Date');
-    expect(summaryRows[8]!.every((cell) => cell == null || cell === '')).toBe(true);
-    expect(summaryRows[9]?.[0]).toBe('Exchange Rates');
+    expect(summaryRows[8]?.[0]).toBe('Trip UUID');
+    expect(summaryRows[8 + META_LABELS.length]!.every((cell) => cell == null || cell === '')).toBe(true);
+    expect(summaryRows[9 + META_LABELS.length]?.[0]).toBe('Exchange Rates');
   });
 
   it.each(['single-sheet', 'three-sheet'] as const)('imports a legacy %s workbook without an extras row', async (schema) => {

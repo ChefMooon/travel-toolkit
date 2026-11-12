@@ -25,6 +25,7 @@ const tripWithContent: TripSnapshot = {
 describe('hasUnsavedWork', () => {
   it('is true when the trip differs from its slot even if not dirty (after a reload)', () => {
     const slot: SaveSlot = {
+      id: 'slot-0', origin: 'local', sortOrder: 0,
       slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: '111111', tripName: 'Trip',
       savedAt: '', coupleCount: 0, costCount: 0, targetCurrency: 'USD', data: emptyTrip,
     };
@@ -81,6 +82,12 @@ describe('useTripSaveStatus', () => {
     expect(result.current.status.type).toBe('unsaved-changes');
     expect(result.current.homeSlotIndex).toBe(1);
     expect(result.current.hasUnsavedWork).toBe(true);
+  });
+
+  it('home slot is found by uuid when the trip ID changes', () => {
+    const trip = { ...tripWithContent, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    const slot: SaveSlot = { id: 'slot-0', origin: 'local', sortOrder: 0, slotIndex: 0, schemaVersion: 2, label: 'Slot 1', tripId: '222222', tripName: 'Trip', savedAt: '', coupleCount: 1, costCount: 0, targetCurrency: 'USD', data: { ...trip, tripId: '222222' } };
+    expect(getTripSaveStatus([slot, null, null], { ...trip, tripId: '333333' }, false)).toMatchObject({ type: 'unsaved-changes', slotIndex: 0 });
   });
 
   it('keeps the same result object when unrelated trip state changes', () => {

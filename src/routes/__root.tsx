@@ -155,7 +155,7 @@ export default function RootLayout() {
   const language = useSettingsStore((s) => s.language);
 
   useEffect(() => {
-    void activateLanguage(language);
+    void activateLanguage(language, undefined, 'startup');
   }, [language]);
 
   return (

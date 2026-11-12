@@ -172,7 +172,7 @@ describe('useSlotDetails', () => {
   });
 
   it('exposes unavailable results without a details payload', () => {
-    const { result } = renderDetails(makeSlot({ schemaVersion: 2 }));
+    const { result } = renderDetails(makeSlot({ schemaVersion: 99 }));
     advance(0);
     expect(result.current.state).toBe('unavailable');
     expect(result.current.unavailable).toBe('schema');

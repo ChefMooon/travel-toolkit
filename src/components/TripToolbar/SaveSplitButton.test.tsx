@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { clearImportedTripGuard, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
+import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
@@ -20,6 +20,7 @@ const live: TripSnapshot = {
   exchangeRates: [],
   region: 'Europe',
   targetCurrency: 'EUR',
+  meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null },
 };
 
 const toasts = () => useToastStore.getState().toasts;
@@ -110,7 +111,7 @@ describe('SaveSplitButton', () => {
 
     it('asks once before the first save over the slot an import matched, and again after Undo', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
       renderButton();
 
       fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));
@@ -133,7 +134,7 @@ describe('SaveSplitButton', () => {
 
     it('does not write when the import overwrite is cancelled', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
       renderButton();
 
       fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 1' }));

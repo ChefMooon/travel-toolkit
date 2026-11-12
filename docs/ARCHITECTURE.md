@@ -185,6 +185,9 @@ Half-up rounding is used for per-group cost allocation. Any remainder introduced
 - Theme is restored before hydration through an inline bootstrap script in the root route
 - Toasts are intentionally not persisted
 - Query results are cached in memory by TanStack Query according to feature-specific query settings
+- See [Data Sync Readiness](data-sync-readiness.md) for the persisted data scope and migration contract.
+
+All persisted stores go through `createPersistedStore` in `src/store/persist/`, which provides backup and quarantine protection.
 
 The trip reset flow restores the trip store to its initial state while preserving the currently active theme.
 

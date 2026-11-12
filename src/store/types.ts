@@ -64,6 +64,30 @@ export interface ExchangeRate {
   currency: string;
   rateToUSD: number;
   isOverridden?: boolean;
+  fetchedAt?: string | null;
+  asOf?: string | null;
+  source?: RateSource | null;
+}
+
+export type RateSource = 'frankfurter';
+
+export interface RateRefresh {
+  rates: Record<string, number>;
+  fetchedAt: string;
+  updatedAt: string;
+  source?: RateSource;
+}
+
+export const TRIP_DOC_SCHEMA_VERSION = 2;
+
+export interface TripMeta {
+  uuid: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+  revision: number;
+  schemaVersion: number;
+  forkedFrom: string | null;
+  deletedAt?: string | null;
 }
 
 export interface CurrencyBreakdown {
@@ -127,6 +151,7 @@ export interface CostBreakdown {
 }
 
 export interface TripSnapshot {
+  meta?: TripMeta;
   tripId: string;
   tripName: string;
   globalMarkup: number;
@@ -142,17 +167,26 @@ export interface TripSnapshot {
   targetCurrency: string;
 }
 
-export interface SaveSlot {
+export type SlotOrigin = 'local' | 'cloud';
+
+export interface PersistedSlotV2 {
+  id: string;
   slotIndex: number;
   schemaVersion: number;
   label: string;
+  savedAt: string;
+  origin: SlotOrigin;
+  sortOrder: number;
+  data: TripSnapshot;
+}
+
+export interface SaveSlot extends PersistedSlotV2 {
   tripId: string;
   tripName: string;
-  savedAt: string;
   coupleCount: number;
   costCount: number;
   targetCurrency: string;
-  data: TripSnapshot;
+  deletedAt?: string | null;
 }
 
 export const CURRENCIES = [
@@ -197,7 +231,11 @@ export const MAX_SLOT_LABEL_LENGTH = 30;
 export const MAX_STOPS = 30;
 export const MAX_STOP_LABEL_LENGTH = 60;
 export const MAX_STOP_CODE_LENGTH = 4;
-export const SAVE_SLOT_SCHEMA_VERSION = 1;
+export const SAVE_SLOT_SCHEMA_VERSION = 2;
+
+export function isReadableSlotSchema(v: unknown): v is number {
+  return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= SAVE_SLOT_SCHEMA_VERSION;
+}
 
 export const TRIP_LIMITS = {
   MAX_GROUPS,

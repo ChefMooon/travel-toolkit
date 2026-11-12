@@ -229,11 +229,11 @@ describe('snapshots and persistence', () => {
     expect(data.costs[0]!.location).toEqual({ kind: 'stop', stopId: a });
   });
 
-  it('keeps SAVE_SLOT_SCHEMA_VERSION at 1 and accepts slots without stops', () => {
-    expect(SAVE_SLOT_SCHEMA_VERSION).toBe(1);
+  it('keeps SAVE_SLOT_SCHEMA_VERSION at 2 and accepts slots without stops', () => {
+    expect(SAVE_SLOT_SCHEMA_VERSION).toBe(2);
     const old = oldSnapshot();
     const normalized = normalizePersistedSaveSlotState({
-      slots: [{ slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: old.tripId, tripName: old.tripName, savedAt: '2026-01-01T00:00:00.000Z', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: old }, null, null],
+      slots: [{ id: 'slot-0', origin: 'local', sortOrder: 0, slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: old.tripId, tripName: old.tripName, savedAt: '2026-01-01T00:00:00.000Z', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: old }, null, null],
     });
     const slot = normalized.slots[0]!;
     expect(slot).not.toBeNull();
@@ -252,7 +252,7 @@ describe('snapshots and persistence', () => {
     snap.stops = [{ id: 's1', label: 'A' }];
     snap.costs = [{ ...snap.costs[0]!, location: { kind: 'stop', stopId: 'gone' }, date: '2026-99-01' }];
     const normalized = normalizePersistedSaveSlotState({
-      slots: [{ slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: snap.tripId, tripName: snap.tripName, savedAt: '', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: snap }],
+      slots: [{ id: 'slot-0', origin: 'local', sortOrder: 0, slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: snap.tripId, tripName: snap.tripName, savedAt: '', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: snap }],
     });
     expect(normalized.slots[0]!.data.costs[0]).not.toHaveProperty('location');
     expect(normalized.slots[0]!.data.costs[0]).not.toHaveProperty('date');
@@ -260,7 +260,7 @@ describe('snapshots and persistence', () => {
 
   it('key order does not matter for comparing snapshots with and without stops', () => {
     const live = { ...oldSnapshot(), stops: [] };
-    const slots = [{ slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: live.tripId, tripName: live.tripName, savedAt: '', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: oldSnapshot() }, null, null];
+    const slots = [{ id: 'slot-0', origin: 'local' as const, sortOrder: 0, slotIndex: 0, schemaVersion: 1, label: 'Slot 1', tripId: live.tripId, tripName: live.tripName, savedAt: '', coupleCount: 0, costCount: 1, targetCurrency: 'USD', data: oldSnapshot() }, null, null];
     expect(getTripSaveStatus(slots, live, false)).toEqual({ type: 'saved', slotIndex: 0 });
   });
 

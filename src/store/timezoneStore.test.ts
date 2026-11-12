@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrackedZone } from './timezoneStore';
-import { useTimezoneStore } from './timezoneStore';
+import { selectDeviceTimezone, selectSyncedTimezone, useTimezoneStore } from './timezoneStore';
+import { V160_TIMEZONE } from './persistedFixtures';
+import { seedPersisted } from './persistTestHelpers';
+import { getDataIssueLog } from '@/lib/dataIssues';
+import { getStoreScopes, resetVersionedStorageSession } from './persist';
 
 function makeZone(overrides: Partial<TrackedZone> = {}): TrackedZone {
   return {
@@ -20,10 +24,54 @@ function makeZone(overrides: Partial<TrackedZone> = {}): TrackedZone {
 describe('timezoneStore', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetVersionedStorageSession();
     useTimezoneStore.setState({
       localTz: 'UTC',
       trackedZones: [],
     });
+  });
+
+  afterEach(() => {
+    resetVersionedStorageSession();
+    localStorage.clear();
+  });
+
+  it('junk tracked zones are repaired or dropped', async () => {
+    seedPersisted('travel-toolkit-timezone-data', {
+      localTz: '',
+      trackedZones: [
+        { id: 'kept', tz: 'UTC', label: null, order: Infinity, displayMode: 'other', detailLevel: 'wide', showUTC: 1, showDate: false, showSeconds: null, deletedAt: null },
+        { id: 2, tz: 'Europe/Paris' },
+      ],
+    }, 0);
+
+    await useTimezoneStore.persist.rehydrate();
+
+    expect(useTimezoneStore.getState().trackedZones).toEqual([{
+      id: 'kept', tz: 'UTC', label: '', order: 0, displayMode: 'digital', detailLevel: 'compact',
+      showUTC: false, showDate: false, showSeconds: false, deletedAt: null,
+    }]);
+    expect(useTimezoneStore.getState().localTz).toBe('UTC');
+    expect(getDataIssueLog()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'store:timezone', code: 'entry-dropped', path: 'trackedZones[1]' }),
+      expect.objectContaining({ source: 'store:timezone', code: 'field-invalid', path: 'trackedZones[0].label' }),
+    ]));
+  });
+
+  it('v160 timezone fixture loads unchanged and a second rehydrate writes nothing', async () => {
+    seedPersisted('travel-toolkit-timezone-data', V160_TIMEZONE, 0);
+    await useTimezoneStore.persist.rehydrate();
+    expect({ localTz: useTimezoneStore.getState().localTz, trackedZones: useTimezoneStore.getState().trackedZones }).toEqual(V160_TIMEZONE);
+
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await useTimezoneStore.persist.rehydrate();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('timezone scope map is per field', () => {
+    expect(getStoreScopes().timezone).toEqual({ localTz: 'device-local', trackedZones: 'sync' });
+    expect(selectSyncedTimezone(useTimezoneStore.getState())).toEqual({ trackedZones: [] });
+    expect(selectDeviceTimezone(useTimezoneStore.getState())).toEqual({ localTz: useTimezoneStore.getState().localTz });
   });
 
   it('updates local timezone', () => {

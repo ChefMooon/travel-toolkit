@@ -108,6 +108,7 @@ describe('theme preference settings and resolution', () => {
       preferredCurrency: 'USD',
       preferredRegion: null,
       language: 'en',
+      explicit: { themePreference: true },
     });
     expect(persisted.state).not.toHaveProperty('resolvedTheme');
   });
@@ -116,7 +117,7 @@ describe('theme preference settings and resolution', () => {
     useSettingsStore.persist.rehydrate();
 
     expect(useSettingsStore.getState().themePreference).toBe('light');
-    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}').state.themePreference).toBe('light');
+    expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
   });
 
   it.each(['system', 'light', 'dark'] as const)(

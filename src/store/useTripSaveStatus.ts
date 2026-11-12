@@ -37,6 +37,7 @@ export function useTripSaveStatus(): TripSaveStatusResult {
       targetCurrency: state.targetCurrency,
       tripStartDate: state.tripStartDate,
       tripEndDate: state.tripEndDate,
+      meta: state.meta,
     }))
   );
   const isDirty = useTripStore((state) => state.isDirty);

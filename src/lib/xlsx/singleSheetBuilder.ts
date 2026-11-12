@@ -2,6 +2,7 @@ import type { WorkBook } from 'xlsx';
 import type { ExportableSnapshot } from './types';
 import { XLSX_SCHEMA_VERSION } from './types';
 import { formatWhere } from './costLinks';
+import { buildMetaRows } from './metaRows';
 import {
   COST_HEADERS,
   COST_LINK_HEADERS,
@@ -16,6 +17,7 @@ import {
   SS_SECTION_DATA_START_ROW,
   SS_SECTION_HEADER_ROW,
   SS_SECTION_LABEL_ROW,
+  SS_META_FIRST_ROW,
 } from './constants';
 
 /**
@@ -30,6 +32,7 @@ import {
  *   A6:B6: "Region" / value
  *   A7:B7: "Trip Currency" / value
  *   A10:B10: "Extra Currencies" / comma list (only when the trip has extras)
+ *   A11:B19: trip identity and rate provenance rows
  *
  *   D1           : "Travelling Party"
  *   D2:G2        : couple headers
@@ -75,6 +78,13 @@ export function buildSingleSheet(
     rows[9]![0] = 'Extra Currencies';
     rows[9]![1] = snapshot.extraCurrencies!.join(', ');
   }
+
+  buildMetaRows(snapshot).forEach(([label, value], i) => {
+    const row = SS_META_FIRST_ROW + i;
+    ensureRow(rows, row);
+    rows[row]![0] = label;
+    rows[row]![1] = value;
+  });
 
   // ── Travelling Party region at D1 ──
   ensureRow(rows, SS_SECTION_LABEL_ROW);

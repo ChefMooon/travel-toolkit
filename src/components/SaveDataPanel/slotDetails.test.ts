@@ -3,7 +3,7 @@ import { buildSummary, getTripTotal } from '@/lib/calculations';
 import { computeSlotDetails, isUnavailable, type SlotDetails } from './slotDetails';
 import { makeSlot } from './slotDetailsFixtures';
 
-function details(slot = makeSlot()): SlotDetails {
+function details(slot = makeSlot({ schemaVersion: 1 })): SlotDetails {
   const result = computeSlotDetails(slot);
   if (isUnavailable(result)) throw new Error(`unavailable: ${result.unavailable}`);
   return result;
@@ -66,7 +66,7 @@ describe('computeSlotDetails', () => {
   });
 
   it('is unavailable (schema) for another schema version, without touching the data', () => {
-    expect(computeSlotDetails(makeSlot({ schemaVersion: 2 }))).toEqual({ unavailable: 'schema' });
+    expect(computeSlotDetails(makeSlot({ schemaVersion: 99 }))).toEqual({ unavailable: 'schema' });
   });
 
   it('is unavailable (rates) when a needed exchange rate is missing', () => {
@@ -86,7 +86,7 @@ describe('computeSlotDetails', () => {
   });
 
   it('keeps schema ahead of empty', () => {
-    expect(computeSlotDetails(makeSlot({ schemaVersion: 2 }, { couples: [], costs: [] }))).toEqual({ unavailable: 'schema' });
+    expect(computeSlotDetails(makeSlot({ schemaVersion: 99 }, { couples: [], costs: [] }))).toEqual({ unavailable: 'schema' });
   });
 
   it('is unavailable (invalid) for corrupt data instead of throwing', () => {

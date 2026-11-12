@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearImportedTripGuard,
   getImportedTripGuard,
+  guardTokenOf,
   markImportedTripMatchesSlot,
   shouldConfirmFirstSave,
   subscribeImportedTripGuard,
@@ -16,6 +17,11 @@ describe('importedTripGuard', () => {
   it('starts empty and never asks for confirmation', () => {
     expect(getImportedTripGuard()).toBeNull();
     expect(shouldConfirmFirstSave('111111')).toBe(false);
+  });
+
+  it('the guard token is the uuid when present and the tripId otherwise', () => {
+    expect(guardTokenOf({ tripId: '111111', meta: { uuid: 'uuid-1' } })).toBe('uuid-1');
+    expect(guardTokenOf({ tripId: '111111' })).toBe('111111');
   });
 
   it('asks for confirmation only while the live trip ID equals the marked one', () => {

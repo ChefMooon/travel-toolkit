@@ -12,6 +12,7 @@ import {
   EXCHANGE_RATE_HEADERS,
 } from './constants';
 import { formatWhere } from './costLinks';
+import { buildMetaRows } from './metaRows';
 
 /**
  * Build a three-sheet workbook (v2 schema).
@@ -39,6 +40,7 @@ export function buildThreeSheet(
     ['Trip Start Date', snapshot.tripStartDate ?? ''],
     ['Trip End Date', snapshot.tripEndDate ?? ''],
     ...(extraCurrencies.length > 0 ? [['Extra Currencies', extraCurrencies.join(', ')]] : []),
+    ...buildMetaRows(snapshot).map(([label, value]) => [label, value]),
     [],
     ['Exchange Rates'],
     [...EXCHANGE_RATE_HEADERS],

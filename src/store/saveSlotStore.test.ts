@@ -2,12 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findRelatedOlderSlotIndex,
   findSlotIndexByTripId,
+  findSlotIndexByTrip,
+  findSlotIndexByUuid,
   getTripSaveStatus,
   normalizePersistedSaveSlotState,
+  registerWorkingTripBridge,
   useSaveSlotStore,
 } from './saveSlotStore';
 import { useToastStore } from './toastStore';
-import { MAX_TRIP_NAME_LENGTH, SAVE_SLOT_SCHEMA_VERSION, type SaveSlot, type TripSnapshot } from './types';
+import { MAX_TRIP_NAME_LENGTH, SAVE_SLOT_SCHEMA_VERSION, type SaveSlot, type TripMeta, type TripSnapshot } from './types';
+import { clearDataIssueLog, getDataIssueLog } from '@/lib/dataIssues';
+import { V160_SLOTS, V160_TRIP, FIXTURE_KEYS, V160_VERSIONS } from './persistedFixtures';
+import { readPersisted, seedPersisted } from './persistTestHelpers';
+import { useTripStore } from './tripStore';
+import { resetVersionedStorageSession } from './persist';
+import { computeSlotDetails } from '@/components/SaveDataPanel/slotDetails';
 
 const baseSnapshot: TripSnapshot = {
   tripId: '111111',
@@ -23,8 +32,74 @@ const baseSnapshot: TripSnapshot = {
 
 describe('saveSlotStore', () => {
   beforeEach(() => {
+    resetVersionedStorageSession();
+    localStorage.clear();
     useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    localStorage.clear();
     useToastStore.getState().clearToasts();
+  });
+
+  afterEach(() => {
+    registerWorkingTripBridge(null);
+    resetVersionedStorageSession();
+    localStorage.clear();
+  });
+
+  it('v160 slots migrate once: backup, v2 ids, provenance metadata, and derived fields omitted from storage', async () => {
+    seedPersisted(FIXTURE_KEYS.saveSlots, V160_SLOTS, V160_VERSIONS.saveSlots);
+    const original = localStorage.getItem(FIXTURE_KEYS.saveSlots);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await useSaveSlotStore.persist.rehydrate();
+    const slot = useSaveSlotStore.getState().slots[0]!;
+    const stored = readPersisted(FIXTURE_KEYS.saveSlots)!;
+    const storedSlots = stored.state.slots as Array<Record<string, unknown> | null>;
+    expect(JSON.parse(localStorage.getItem(`travel-toolkit-backup-v1.6:${FIXTURE_KEYS.saveSlots}`) ?? '{}')).toMatchObject({ backedUpAt: expect.any(String), raw: original });
+    expect(slot).toMatchObject({ id: expect.any(String), origin: 'local', sortOrder: 0, schemaVersion: 2 });
+    expect(slot.data.meta?.updatedAt).toBe(slot.savedAt);
+    expect(slot).toHaveProperty('tripId', slot.data.tripId);
+    expect(storedSlots[0]).not.toHaveProperty('tripId');
+    expect(storedSlots[0]).not.toHaveProperty('tripName');
+    expect(storedSlots[0]).not.toHaveProperty('coupleCount');
+    expect(storedSlots[0]).not.toHaveProperty('costCount');
+    expect(storedSlots[0]).not.toHaveProperty('targetCurrency');
+    expect(setItem).toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  it('a second rehydrate writes nothing and slot ids stay stable', async () => {
+    seedPersisted(FIXTURE_KEYS.saveSlots, V160_SLOTS, V160_VERSIONS.saveSlots);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await useSaveSlotStore.persist.rehydrate();
+    const ids = useSaveSlotStore.getState().slots.map((slot) => slot?.id ?? null);
+    setItem.mockClear();
+    await useSaveSlotStore.persist.rehydrate();
+    expect(useSaveSlotStore.getState().slots.map((slot) => slot?.id ?? null)).toEqual(ids);
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  it('working trip and slot 0 share a uuid in both hydration orders', async () => {
+    for (const order of ['slots-first', 'trip-first'] as const) {
+      resetVersionedStorageSession();
+      localStorage.clear();
+      seedPersisted(FIXTURE_KEYS.trip, V160_TRIP, V160_VERSIONS.trip);
+      seedPersisted(FIXTURE_KEYS.saveSlots, V160_SLOTS, V160_VERSIONS.saveSlots);
+      if (order === 'slots-first') {
+        await useSaveSlotStore.persist.rehydrate();
+        await useTripStore.persist.rehydrate();
+      } else {
+        await useTripStore.persist.rehydrate();
+        await useSaveSlotStore.persist.rehydrate();
+      }
+      expect(useTripStore.getState().getSnapshot().meta?.uuid).toBe(useSaveSlotStore.getState().slots[0]?.data.meta?.uuid);
+    }
+  });
+
+  it('snapshotsEqual is true across a refresh that changes only provenance', () => {
+    const saved = { ...baseSnapshot, exchangeRates: [{ currency: 'EUR', rateToUSD: 1.2, isOverridden: false, fetchedAt: '2026-11-10T00:00:00.000Z', asOf: '2026-11-09', source: 'frankfurter' as const }] };
+    const refreshed = { ...saved, exchangeRates: [{ ...saved.exchangeRates[0]!, fetchedAt: '2026-11-11T00:00:00.000Z', asOf: '2026-11-10' }] };
+    useSaveSlotStore.getState().saveToSlot(0, saved);
+    expect(findRelatedOlderSlotIndex(useSaveSlotStore.getState().slots, refreshed)).toBe(-1);
   });
 
   it('saves to an empty slot and records metadata', () => {
@@ -36,12 +111,15 @@ describe('saveSlotStore', () => {
     expect(slot?.tripId).toBe('111111');
     expect(slot?.schemaVersion).toBe(SAVE_SLOT_SCHEMA_VERSION);
     expect(slot?.label).toBe('Slot 1');
+    expect(slot?.data.meta).toMatchObject({ uuid: expect.any(String), createdAt: expect.any(String), updatedAt: null, revision: 0 });
+    expect(slot?.origin).toBe('local');
+    expect(slot?.sortOrder).toBe(0);
   });
 
   it('loads a saved snapshot', () => {
     useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
     const loaded = useSaveSlotStore.getState().loadFromSlot(0);
-    expect(loaded).toEqual({ ...baseSnapshot, tripStartDate: '', tripEndDate: '', stops: [] });
+    expect(loaded).toMatchObject({ ...baseSnapshot, tripStartDate: '', tripEndDate: '', stops: [], meta: { uuid: expect.any(String), schemaVersion: 2 } });
   });
 
   it('strips legacy theme from loaded and persisted save slots', () => {
@@ -63,6 +141,7 @@ describe('saveSlotStore', () => {
   it('rewrites legacy slot themes out of localStorage during hydration', () => {
     const legacySnapshot = { ...baseSnapshot, theme: 'dark' };
     const persistedSlot = {
+      id: 'slot-0', origin: 'local', sortOrder: 0,
       slotIndex: 0,
       schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
       label: 'Legacy label',
@@ -88,6 +167,7 @@ describe('saveSlotStore', () => {
 
   it('ignores legacy theme-only differences when comparing saved trips', () => {
     const legacySlot = {
+      id: 'slot-0', origin: 'local', sortOrder: 0,
       slotIndex: 0,
       schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
       label: 'Slot 1',
@@ -103,6 +183,17 @@ describe('saveSlotStore', () => {
     expect(findRelatedOlderSlotIndex([legacySlot, null, null], baseSnapshot)).toBe(-1);
   });
 
+  it('treats snapshots that differ only in meta as equal', () => {
+    const saved = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    const live = { ...saved, meta: { ...saved.meta, revision: 5 } };
+    expect(findRelatedOlderSlotIndex([{
+      id: 'slot-0', origin: 'local', sortOrder: 0,
+      slotIndex: 0, schemaVersion: SAVE_SLOT_SCHEMA_VERSION, label: 'Slot 1', tripId: saved.tripId,
+      tripName: saved.tripName, savedAt: '2026-11-01T10:00:00.000Z', coupleCount: 0, costCount: 0,
+      targetCurrency: saved.targetCurrency, data: saved,
+    }, null, null], live)).toBe(-1);
+  });
+
   it('rejects duplicate trip IDs across different slots', () => {
     useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
     const ok = useSaveSlotStore.getState().saveToSlot(1, {
@@ -114,6 +205,43 @@ describe('saveSlotStore', () => {
     expect(useSaveSlotStore.getState().slots[1]).toBeNull();
     const toasts = useToastStore.getState().toasts;
     expect(toasts[toasts.length - 1]?.title).toBe('Duplicate trip ID');
+  });
+
+  it('save to another slot while the home slot holds the same uuid and the label differs stores a fork with forkedFrom', () => {
+    const meta = { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null };
+    const adopted: TripMeta[] = [];
+    registerWorkingTripBridge({ getUuid: () => meta.uuid, adoptMeta: (next) => adopted.push(next) });
+    const original = { ...baseSnapshot, meta };
+    expect(useSaveSlotStore.getState().saveToSlot(0, original)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(1, { ...original, tripId: '222222' })).toBe(true);
+    const fork = useSaveSlotStore.getState().slots[1]!.data.meta!;
+    expect(fork.uuid).not.toBe(meta.uuid);
+    expect(fork.forkedFrom).toBe(meta.uuid);
+    expect(adopted).toEqual([fork]);
+    expect(findSlotIndexByUuid(useSaveSlotStore.getState().slots, meta.uuid)).toBe(0);
+    expect(findSlotIndexByUuid(useSaveSlotStore.getState().slots, undefined)).toBe(-1);
+  });
+
+  it('saving a loaded slot trip back to the same slot keeps the uuid', () => {
+    const saved = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    useSaveSlotStore.getState().saveToSlot(0, saved);
+    const uuid = useSaveSlotStore.getState().slots[0]!.data.meta!.uuid;
+    expect(useSaveSlotStore.getState().saveToSlot(0, useSaveSlotStore.getState().loadFromSlot(0)!)).toBe(true);
+    expect(useSaveSlotStore.getState().slots[0]!.data.meta!.uuid).toBe(uuid);
+  });
+
+  it('save copy forks with a new uuid and forkedFrom', () => {
+    const source = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    const result = useSaveSlotStore.getState().saveCopyToSlot(0, source, []);
+    expect(result.ok).toBe(true);
+    expect(useSaveSlotStore.getState().slots[0]!.data.meta).toMatchObject({ forkedFrom: source.meta.uuid, revision: 0, updatedAt: null });
+    expect(useSaveSlotStore.getState().slots[0]!.data.meta!.uuid).not.toBe(source.meta.uuid);
+  });
+
+  it('saving to an empty slot an unsaved trip keeps its uuid', () => {
+    const source = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    expect(useSaveSlotStore.getState().saveToSlot(0, source)).toBe(true);
+    expect(useSaveSlotStore.getState().slots[0]!.data.meta).toEqual(source.meta);
   });
 
   it('finds related older slot only when trip ID matches and snapshot differs', () => {
@@ -148,6 +276,21 @@ describe('saveSlotStore', () => {
       type: 'unsaved-changes',
       slotIndex: 0,
     });
+  });
+
+  it('changing tripId on a trip loaded from a slot keeps that slot as home', () => {
+    const uuid = '11111111-1111-4111-8111-111111111111';
+    const saved = { ...baseSnapshot, meta: { uuid, createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    useSaveSlotStore.getState().saveToSlot(1, saved);
+    const changed = { ...saved, tripId: '222222' };
+    expect(getTripSaveStatus(useSaveSlotStore.getState().slots, changed, false)).toEqual({ type: 'unsaved-changes', slotIndex: 1 });
+  });
+
+  it('a slot with the same label but a different uuid is not home', () => {
+    const one = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
+    const two = { ...baseSnapshot, meta: { ...one.meta, uuid: '22222222-2222-4222-8222-222222222222' } };
+    useSaveSlotStore.getState().saveToSlot(0, one);
+    expect(findSlotIndexByTrip(useSaveSlotStore.getState().slots, { tripId: two.tripId, uuid: two.meta.uuid })).toBe(-1);
   });
 
   it('reports when there is no saved slot and preserves dirty context', () => {
@@ -185,10 +328,101 @@ describe('saveSlotStore', () => {
       tripName: 'Trip Two',
     });
 
+    const idsBefore = useSaveSlotStore.getState().slots.map((slot) => slot?.id ?? null);
     useSaveSlotStore.getState().swapSlots(0, 1);
 
     expect(useSaveSlotStore.getState().slots[0]?.tripId).toBe('222222');
     expect(useSaveSlotStore.getState().slots[1]?.tripId).toBe('111111');
+    expect(useSaveSlotStore.getState().slots.map((slot) => slot?.id ?? null)).toEqual([idsBefore[1], idsBefore[0], null]);
+    expect(useSaveSlotStore.getState().slots.map((slot) => slot?.sortOrder ?? null)).toEqual([0, 1, null]);
+  });
+
+  it('saving to the same slot keeps the slot id', () => {
+    useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
+    const id = useSaveSlotStore.getState().slots[0]?.id;
+    useSaveSlotStore.getState().saveToSlot(0, { ...baseSnapshot, tripName: 'Updated' });
+    expect(useSaveSlotStore.getState().slots[0]?.id).toBe(id);
+  });
+
+  it('keeps a newer slot schema in place and storage after saving another slot', async () => {
+    const futureSlot = { id: 'future-id', slotIndex: 0, schemaVersion: 99, label: 'Future', savedAt: '', origin: 'local', sortOrder: 0, data: baseSnapshot, futureField: 'preserved' };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [futureSlot, null, null], labels: ['Future', 'Slot 2', 'Slot 3'] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    expect(useSaveSlotStore.getState().slots[0]?.schemaVersion).toBe(99);
+    useSaveSlotStore.getState().saveToSlot(1, { ...baseSnapshot, tripId: '222222' });
+    expect((readPersisted(FIXTURE_KEYS.saveSlots)?.state.slots as Array<Record<string, unknown>>)[0]).toMatchObject(futureSlot);
+  });
+
+  it('keeps a newer schema slot with no data verbatim through later writes and reports unavailable schema', async () => {
+    const rawFuture = { schemaVersion: 3, trip: { name: 'Future trip' }, extension: 1 };
+    const valid = { id: 'valid', slotIndex: 1, schemaVersion: 2, label: 'Slot 2', savedAt: '', origin: 'local', sortOrder: 1, data: baseSnapshot };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [rawFuture, valid, null], labels: ['Future', 'Slot 2', 'Slot 3'] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    const slot = useSaveSlotStore.getState().slots[0]!;
+    expect(slot).not.toBeNull();
+    expect(getTripSaveStatus(useSaveSlotStore.getState().slots, baseSnapshot, false)).toBeDefined();
+    expect(() => computeSlotDetails(slot)).not.toThrow();
+    expect(computeSlotDetails(slot)).toEqual({ unavailable: 'schema' });
+    useSaveSlotStore.getState().renameSlot(1, 'Renamed');
+    const stored = readPersisted(FIXTURE_KEYS.saveSlots)!.state.slots as unknown[];
+    expect(JSON.stringify(stored[0])).toBe(JSON.stringify(rawFuture));
+  });
+
+  it('keeps newer schema slots label-only on rename, rejects trip rename, and allows swaps', async () => {
+    const future = { id: 'future', slotIndex: 0, schemaVersion: 3, label: 'Future', savedAt: '', origin: 'local', sortOrder: 0, tripName: 'Future trip', data: baseSnapshot, extra: true };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [future, null, null], labels: ['Future', 'Slot 2', 'Slot 3'] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    const store = useSaveSlotStore.getState();
+    const before = store.slots[0]!.tripName;
+    expect(store.renameSlotTrip(0, 'Changed')).toBe(false);
+    expect(useSaveSlotStore.getState().slots[0]!.tripName).toBe(before);
+    store.renameSlot(0, 'Position label');
+    expect(useSaveSlotStore.getState().labels[0]).toBe('Position label');
+    expect((readPersisted(FIXTURE_KEYS.saveSlots)!.state.slots as Array<Record<string, unknown>>)[0]).toMatchObject(future);
+    useSaveSlotStore.getState().swapSlots(0, 1);
+    expect(useSaveSlotStore.getState().slots[1]?.id).toBe('future');
+    expect((readPersisted(FIXTURE_KEYS.saveSlots)!.state.slots as Array<Record<string, unknown>>)[1]).toMatchObject(future);
+  });
+
+  it('quarantines invalid and overflow slots', async () => {
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [{ bad: true }, null, null, { slotIndex: 3, data: baseSnapshot }], labels: [] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    const quarantine = JSON.parse(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.saveSlots}`) ?? '{}');
+    expect(quarantine.entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: 'invalid-slot' }),
+      expect.objectContaining({ reason: 'slot-overflow' }),
+    ]));
+  });
+
+  it('does not load a slot whose document schema is newer', async () => {
+    const futureMeta = { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 99, forkedFrom: null };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [{ id: 'future', slotIndex: 0, schemaVersion: 2, label: 'Future', savedAt: '', origin: 'local', sortOrder: 0, data: { ...baseSnapshot, meta: futureMeta } }, null, null], labels: [] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    expect(useSaveSlotStore.getState().loadFromSlot(0)).toBeNull();
+  });
+
+  it('quarantines a primitive slot in an otherwise current v2 record', async () => {
+    const meta = { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null };
+    const currentSlot = { id: 'slot-current', slotIndex: 1, schemaVersion: 2, label: 'Current', savedAt: '', origin: 'local', sortOrder: 1, data: { ...baseSnapshot, meta } };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [7, currentSlot, null], labels: ['Broken', 'Current', 'Slot 3'] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    const quarantine = JSON.parse(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.saveSlots}`) ?? '{}');
+    expect(quarantine.entries).toContainEqual({ at: expect.any(String), reason: 'invalid-slot', raw: { slotIndex: 0, slot: 7 } });
+    expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+  });
+
+  it('keeps an unsupported document slot byte-for-byte through migration and later writes', async () => {
+    const future = {
+      id: 'future-document', slotIndex: 0, schemaVersion: 1, label: 'Future document', savedAt: 'future-time',
+      origin: 'local', sortOrder: 0, tripId: '222222', tripName: 'Future trip', coupleCount: 88, costCount: 77,
+      targetCurrency: 'XXX', legacyExtension: { keep: true },
+      data: { ...baseSnapshot, tripId: '222222', tripName: 'Future trip', meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 99, forkedFrom: null } },
+    };
+    seedPersisted(FIXTURE_KEYS.saveSlots, { slots: [future, null, null], labels: ['Future document', 'Slot 2', 'Slot 3'] }, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    expect(JSON.stringify((readPersisted(FIXTURE_KEYS.saveSlots)?.state.slots as unknown[])[0])).toBe(JSON.stringify(future));
+    useSaveSlotStore.getState().saveToSlot(1, { ...baseSnapshot, tripId: '111112' });
+    expect(JSON.stringify((readPersisted(FIXTURE_KEYS.saveSlots)?.state.slots as unknown[])[0])).toBe(JSON.stringify(future));
   });
 
   it('clears a slot', () => {
@@ -227,6 +461,22 @@ describe('saveSlotStore', () => {
     expect(normalized.slots[0]).toBeNull();
     expect(normalized.labels).toEqual(['A', 'B', 'C']);
   });
+
+  it('normalizePersistedSaveSlotState repairs a slot with a wrong-typed costs entry and logs it', () => {
+    clearDataIssueLog();
+    const normalized = normalizePersistedSaveSlotState({
+      slots: [{
+        tripId: baseSnapshot.tripId,
+        tripName: baseSnapshot.tripName,
+        data: { ...baseSnapshot, costs: [{ id: 'cost-1', name: 'Hotel', currency: 'USD', value: 'invalid' }] },
+      } as never],
+    });
+
+    expect(normalized.slots[0]?.data.costs[0]?.value).toBe(0);
+    expect(getDataIssueLog()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'save-slots', code: 'entry-repaired', path: 'costs[0]' }),
+    ]));
+  });
 });
 
 describe('saveSlotStore — copies, trip rename and duplicate lookup', () => {
@@ -237,12 +487,17 @@ describe('saveSlotStore — copies, trip rename and duplicate lookup', () => {
   };
 
   beforeEach(() => {
+    resetVersionedStorageSession();
+    localStorage.clear();
     useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    localStorage.clear();
     useToastStore.getState().clearToasts();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    resetVersionedStorageSession();
+    localStorage.clear();
   });
 
   it('finds a slot by trip ID, optionally excluding one index', () => {

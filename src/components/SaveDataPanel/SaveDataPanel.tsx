@@ -9,6 +9,8 @@ import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
 import { useTripSaveStatus } from '@/store/useTripSaveStatus';
 import { getDefaultSlotLabel } from '@/store/types';
+import type { SaveSlot } from '@/store/types';
+import { sameTrip, refOfSlot } from '@/lib/tripDocument';
 import type { ExportSource } from '@/lib/xlsx/types';
 import { useSettingsStore } from '@/store/settingsStore';
 import { usePresence } from '@/lib/motion';
@@ -104,12 +106,14 @@ function SaveDataPanelDialog({
 
   const tripName = useTripStore((s) => s.tripName);
   const tripId = useTripStore((s) => s.tripId);
+  const liveUuid = useTripStore((s) => s.meta?.uuid);
   const isDirty = useTripStore((s) => s.isDirty);
   const dateDraftError = useTripStore((s) => s.dateDraftError);
   const loadSnapshot = useTripStore((s) => s.loadSnapshot);
   const markClean = useTripStore((s) => s.markClean);
   const { status, homeSlotIndex, hasUnsavedWork } = useTripSaveStatus();
   const homeCurrency = useSettingsStore((s) => s.preferredCurrency) || 'USD';
+  const isLiveTrip = (slot: SaveSlot | null | undefined) => !!slot && sameTrip(refOfSlot(slot), { tripId, uuid: liveUuid });
 
   const pushToast = useToastStore((s) => s.pushToast);
 
@@ -288,7 +292,7 @@ function SaveDataPanelDialog({
         const slot = useSaveSlotStore.getState().slots[source.slotIndex];
         // The source slot changed while picking (e.g. an Undo emptied it or swapped another trip in):
         // stop picking and say so rather than copying a different trip.
-        if (slot?.tripId !== source.tripId) {
+        if (!slot || !sameTrip(refOfSlot(slot), { tripId: source.tripId, uuid: source.uuid })) {
           exitMode();
           pushToast(slot
             ? { type: 'warning', title: t('copyFailedTitle'), message: t('copyFailedMessage') }
@@ -403,7 +407,7 @@ function SaveDataPanelDialog({
       const slot = useSaveSlotStore.getState().slots[slotIndex];
       if (!slot) return;
       const trip = useTripStore.getState();
-      const isLive = slot.tripId === trip.tripId;
+      const isLive = sameTrip(refOfSlot(slot), { tripId: trip.tripId, uuid: trip.meta?.uuid });
       const wasCleanAndSaved = isLive && !trip.isDirty && status.type === 'saved' && status.slotIndex === slotIndex;
       if (!renameSlotTrip(slotIndex, name)) return;
       if (!isLive) return;
@@ -475,7 +479,7 @@ function SaveDataPanelDialog({
   // ── Per-card action, note and overlay for the current mode ──
   const cardState = (slotIndex: number): { action: SlotCardAction | null; note?: string; overlay?: SlotCardOverlay | null } => {
     const slot = slots[slotIndex] ?? null;
-    const isHome = slot?.tripId === tripId;
+    const isHome = isLiveTrip(slot);
 
     if (mode.type === 'move') {
       if (slotIndex === mode.slotIndex) return { action: null };
@@ -628,7 +632,7 @@ function SaveDataPanelDialog({
                     slotIndex={slotIndex}
                     slot={slot}
                     label={labelOf(slotIndex)}
-                    isActiveTrip={slot?.tripId === tripId}
+                    isActiveTrip={isLiveTrip(slot)}
                     homeCurrency={homeCurrency}
                     action={action}
                     note={note}
@@ -718,7 +722,7 @@ function SaveDataPanelDialog({
                 if (menuSlot === null) return;
                 // A copy of the home card is a copy of the live trip, unsaved edits included.
                 if (!menuSlotData) return;
-                enterPick(menuSlotData.tripId === tripId ? 'live' : { slotIndex: menuSlot, tripId: menuSlotData.tripId }, 'copy');
+                enterPick(isLiveTrip(menuSlotData) ? 'live' : { slotIndex: menuSlot, tripId: menuSlotData.tripId, uuid: menuSlotData.data.meta?.uuid }, 'copy');
               }}
               onClear={() => { if (menuSlot !== null) setConfirmIntent({ type: 'clear', slotIndex: menuSlot }); }}
             />

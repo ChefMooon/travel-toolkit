@@ -31,6 +31,9 @@ export function makeSnapshot(overrides: Partial<TripSnapshot> = {}): TripSnapsho
 export function makeSlot(overrides: Partial<SaveSlot> = {}, data: Partial<TripSnapshot> = {}): SaveSlot {
   const snapshot = makeSnapshot(data);
   return {
+    id: 'slot-0',
+    origin: 'local',
+    sortOrder: 0,
     slotIndex: 0,
     schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
     label: 'Autumn',

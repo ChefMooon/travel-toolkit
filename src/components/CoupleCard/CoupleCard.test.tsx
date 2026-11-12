@@ -4,6 +4,7 @@ import { useTripStore } from '../../store/tripStore';
 import CoupleCard from './CoupleCard';
 import { COUPLE_ICONS, type CoupleSummary } from '../../store/types';
 import { useSettingsStore } from '../../store/settingsStore';
+import { rateRefresh } from '../../store/persistTestHelpers';
 
 // Mock the modals
 vi.mock('../IconChoiceModal', () => ({
@@ -387,7 +388,7 @@ describe('CoupleCard', () => {
     });
 
     it('auto-state: shows read-only rate text and pencil when rate exists and not overridden', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       render(<CoupleCard summary={eurSummary} />);
       expect(document.querySelector('.ex-lbl')?.textContent).toMatch(/1 EUR = .* USD/);
       expect(screen.getByLabelText('Edit rate for EUR')).toBeInTheDocument();
@@ -410,7 +411,7 @@ describe('CoupleCard', () => {
     });
 
     it('clicking pencil in auto-state activates inline number input', async () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       render(<CoupleCard summary={eurSummary} />);
       fireEvent.click(screen.getByLabelText('Edit rate for EUR'));
       await waitFor(() => {
@@ -419,7 +420,7 @@ describe('CoupleCard', () => {
     });
 
     it('inline input blur calls setExchangeRate and marks rate as overridden', async () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       render(<CoupleCard summary={eurSummary} />);
       fireEvent.click(screen.getByLabelText('Edit rate for EUR'));
       await waitFor(() => expect(screen.getByLabelText('Exchange rate for EUR in US dollars')).toBeInTheDocument());
@@ -438,7 +439,7 @@ describe('CoupleCard', () => {
     });
 
     it('keeps rate editing active while tabbing to and activating its step button', async () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       render(<CoupleCard summary={eurSummary} />);
       fireEvent.click(screen.getByLabelText('Edit rate for EUR'));
       const input = await screen.findByLabelText('Exchange rate for EUR in US dollars');
@@ -469,7 +470,7 @@ describe('CoupleCard', () => {
         targetCurrency: 'EUR',
         grandTotal: 159.09,
       };
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       render(<CoupleCard summary={usdWithNonUsdTarget} />);
       expect(screen.getByTestId('implied-rate-USD')).toBeInTheDocument();
     });

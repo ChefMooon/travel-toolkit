@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { FileUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ModalShell } from '@/components/Modal';
-import type { ImportRateMode } from './useImportTrip';
+import type { ImportRateMode } from '@/store/settingsStore';
 
 interface ImportConfirmDialogProps {
   fileName: string;

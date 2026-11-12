@@ -1,12 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ExportableSnapshot } from '@/lib/xlsx/types';
-import { clearImportedTripGuard, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
-import { findSlotIndexByTripId, useSaveSlotStore } from '@/store/saveSlotStore';
+import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
+import { findSlotIndexByUuid, useSaveSlotStore } from '@/store/saveSlotStore';
+import type { ImportRateMode } from '@/store/settingsStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
-
-export type ImportRateMode = 'hybrid' | 'keep-imported' | 'refresh-live';
 
 export function applyImportRateMode(snapshot: ExportableSnapshot, mode: ImportRateMode): ExportableSnapshot {
   return {
@@ -62,8 +61,8 @@ export function useImportTrip({ cancelSaveContinuation }: UseImportTripOptions) 
         markClean();
 
         // Read the slots now: they may have changed while the workbook was being parsed.
-        if (findSlotIndexByTripId(useSaveSlotStore.getState().slots, adjusted.tripId) >= 0) {
-          markImportedTripMatchesSlot(adjusted.tripId);
+        if (findSlotIndexByUuid(useSaveSlotStore.getState().slots, adjusted.meta?.uuid) >= 0) {
+          markImportedTripMatchesSlot(guardTokenOf(adjusted));
         } else {
           clearImportedTripGuard();
         }

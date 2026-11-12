@@ -2,6 +2,7 @@ import i18n from '@/i18n';
 import {
   clearImportedTripGuard,
   getImportedTripGuard,
+  guardTokenOf,
   markImportedTripMatchesSlot,
   shouldConfirmFirstSave,
 } from '@/store/importedTripGuard';
@@ -92,7 +93,7 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
     return { type: 'already-saved', slotIndex };
   }
 
-  if (!confirmed && shouldConfirmFirstSave(snapshot.tripId)) return { type: 'needs-confirm', slotIndex };
+  if (!confirmed && shouldConfirmFirstSave(guardTokenOf(snapshot))) return { type: 'needs-confirm', slotIndex };
 
   const handle = recordSlotUndo(() => useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot));
   if (!handle) return { type: 'failed' };
@@ -100,7 +101,7 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
   const cleanToken = trip.markCleanForUndo();
   // Undo puts the slot's older version back, so the import guard that this save cleared comes back
   // too (the next quick save asks again), unless the trip identity changed in between.
-  const guardedTripId = getImportedTripGuard() === snapshot.tripId ? snapshot.tripId : null;
+  const guardedToken = getImportedTripGuard() === guardTokenOf(snapshot) ? guardTokenOf(snapshot) : null;
   const identityRevision = trip.tripIdentityRevision;
   clearImportedTripGuard();
   if (notify) {
@@ -114,8 +115,8 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
           if (!undoSlotWrite(handle)) return;
           const current = useTripStore.getState();
           current.restoreCleanBaseline(cleanToken);
-          if (guardedTripId && current.tripId === guardedTripId && current.tripIdentityRevision === identityRevision) {
-            markImportedTripMatchesSlot(guardedTripId);
+          if (guardedToken && guardTokenOf(current) === guardedToken && current.tripIdentityRevision === identityRevision) {
+            markImportedTripMatchesSlot(guardedToken);
           }
         },
       },

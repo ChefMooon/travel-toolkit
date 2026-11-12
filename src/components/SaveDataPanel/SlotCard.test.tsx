@@ -13,6 +13,7 @@ import { makeSlot } from './slotDetailsFixtures';
 import { clearSlotDetailsCache } from './useSlotDetails';
 
 const slot: SaveSlot = {
+  id: 'slot-0', origin: 'local', sortOrder: 0,
   slotIndex: 0,
   schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
   label: 'Autumn',
@@ -255,7 +256,7 @@ describe('SlotCard total and details drawer', () => {
 
   it.each([
     ['a missing exchange rate', makeSlot({}, { exchangeRates: [] })],
-    ['schema version 2', makeSlot({ schemaVersion: 2 })],
+    ['schema version 99', makeSlot({ schemaVersion: 99 })],
     ['corrupt data', (() => { const slot = makeSlot(); (slot.data as unknown as { costs: unknown }).costs = [null]; return slot; })()],
   ])('does not render the total cell for %s', async (_name, slot) => {
     renderIn(slot);
@@ -267,7 +268,7 @@ describe('SlotCard total and details drawer', () => {
   // exists only while pending), so nothing labelled Total, reserved or not, is left in the card.
   it.each([
     ['rates', makeSlot({}, { exchangeRates: [] })],
-    ['schema', makeSlot({ schemaVersion: 2 })],
+    ['schema', makeSlot({ schemaVersion: 99 })],
     ['invalid', (() => { const slot = makeSlot(); (slot.data as unknown as { costs: unknown }).costs = [null]; return slot; })()],
   ])('leaves no Total label, value or placeholder once details are unavailable (%s)', async (_reason, slot) => {
     renderIn(slot);

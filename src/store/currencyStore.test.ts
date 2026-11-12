@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useCurrencyStore } from './currencyStore';
+import { resetVersionedStorageSession } from './persist';
+import { seedPersisted } from './persistTestHelpers';
 
 describe('useCurrencyStore', () => {
   beforeEach(() => {
     localStorage.clear();
     useCurrencyStore.setState({ region: 'Europe', amount: '100', baseCurrency: 'EUR', targetCurrency: 'USD' });
   });
+
+  afterEach(() => resetVersionedStorageSession());
 
   it('has initial region of Europe', () => {
     expect(useCurrencyStore.getState().region).toBe('Europe');
@@ -69,5 +73,11 @@ describe('useCurrencyStore', () => {
       state?: { targetCurrency?: string };
     };
     expect(stored.state?.targetCurrency).toBe('JPY');
+  });
+
+  it('currency: an invalid stored region falls back to the current value', async () => {
+    seedPersisted('travel-toolkit-currency-data', { region: 'Moon', amount: '100', baseCurrency: 'EUR', targetCurrency: 'USD' }, 0);
+    await useCurrencyStore.persist.rehydrate();
+    expect(useCurrencyStore.getState().region).toBe('Europe');
   });
 });

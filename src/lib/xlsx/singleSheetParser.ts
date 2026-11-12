@@ -8,6 +8,9 @@ import {
   SS_NPT_COL,
   SS_PARTY_COL,
   SS_SECTION_DATA_START_ROW,
+  SS_META_FIRST_ROW,
+  SS_META_LAST_SCAN_ROW,
+  META_LABELS,
 } from './constants';
 
 /**
@@ -42,6 +45,12 @@ export function parseSingleSheet(
     str(9, 1) && str(9, 0) === 'Extra Currencies'
       ? str(9, 1).split(',').map((s) => s.trim()).filter(Boolean)
       : [];
+  const rawMeta: NonNullable<RawImport['rawMeta']> = {};
+  const metaLabelSet = new Set<string>(META_LABELS);
+  for (let r = SS_META_FIRST_ROW; r <= Math.min(SS_META_LAST_SCAN_ROW, aoa.length - 1); r++) {
+    const label = str(r, 0);
+    if (metaLabelSet.has(label)) rawMeta[label as (typeof META_LABELS)[number]] = str(r, 1);
+  }
 
   // ── Cost ledger from L3 downward ──
   const costs: Partial<CostEntry>[] = [];
@@ -125,6 +134,8 @@ export function parseSingleSheet(
   }
 
   return {
+    schemaVersion: Number(get(1, 1)),
+    rawMeta,
     tripId,
     tripName,
     globalMarkup,

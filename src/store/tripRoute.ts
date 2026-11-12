@@ -1,4 +1,5 @@
 import { isValidDateOnly } from '@/lib/dateOnly';
+import { isRecord } from '@/lib/isRecord';
 import { MAX_STOPS, MAX_STOP_CODE_LENGTH, MAX_STOP_LABEL_LENGTH } from './types';
 import type { CostEntry, CostLocation, Stop } from './types';
 
@@ -18,10 +19,6 @@ export type RouteWarning =
   | { type: 'arrive-after-depart'; stopId: string }
   | { type: 'overlap'; fromStopId: string; toStopId: string }
   | { type: 'gap'; fromStopId: string; toStopId: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 function validDate(value: unknown): value is string {
   return typeof value === 'string' && isValidDateOnly(value);

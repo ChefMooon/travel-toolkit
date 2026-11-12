@@ -116,6 +116,7 @@ const mockToastStoreState = {
 
 function createSlot(snapshot: TripSnapshot, slotIndex: number): SaveSlot {
   return {
+    id: `slot-${slotIndex}`, origin: 'local', sortOrder: slotIndex,
     slotIndex,
     schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
     label: `Slot ${slotIndex + 1}`,

@@ -1,9 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useConsentStore } from '@/store/consentStore';
+import { resetVersionedStorageSession } from '@/store/persist';
+import { seedPersisted } from './persistTestHelpers';
+
+afterEach(() => resetVersionedStorageSession());
 
 describe('consentStore', () => {
   beforeEach(() => {
-    localStorage.removeItem('travel-toolkit-consent-data');
+    localStorage.clear();
     useConsentStore.getState().resetConsent();
   });
 
@@ -34,5 +38,11 @@ describe('consentStore', () => {
     const state = useConsentStore.getState();
     expect(state.consentChoice).toBe('unset');
     expect(state.analyticsConsent).toBe(false);
+  });
+
+  it('consent: an invalid stored choice falls back', async () => {
+    seedPersisted('travel-toolkit-consent-data', { consentChoice: 'maybe', analyticsConsent: false }, 0);
+    await useConsentStore.persist.rehydrate();
+    expect(useConsentStore.getState().consentChoice).toBe('unset');
   });
 });

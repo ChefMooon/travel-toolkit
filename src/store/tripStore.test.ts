@@ -14,6 +14,10 @@ import {
   MAX_COST_NAME_LENGTH,
   type TripSnapshot,
 } from './types';
+import { V160_TRIP, LEGACY_TRIP_THEME_ONLY, CORRUPT_TRIP_ENVELOPE_99, CORRUPT_RAW, FIXTURE_KEYS } from './persistedFixtures';
+import { readPersisted, rateRefresh, seedPersisted } from './persistTestHelpers';
+import { resetVersionedStorageSession } from './persist';
+import { isValidTripMeta } from '@/lib/tripDocument';
 
 describe('tripStore — new actions', () => {
   beforeEach(() => {
@@ -24,6 +28,16 @@ describe('tripStore — new actions', () => {
     });
 
     describe('trip id and dirty state', () => {
+    it('loadSnapshot ignores unknown snapshot keys', () => {
+      useTripStore.getState().loadSnapshot({ ...useTripStore.getState().getSnapshot(), unexpected: 'ignored' } as TripSnapshot & { unexpected: string });
+      expect(useTripStore.getState()).not.toHaveProperty('unexpected');
+    });
+
+    it('loadSnapshot repairs a snapshot with malformed couples', () => {
+      useTripStore.getState().loadSnapshot({ ...useTripStore.getState().getSnapshot(), couples: 'invalid' } as unknown as TripSnapshot);
+      expect(useTripStore.getState().couples).toEqual([]);
+    });
+
     it('creates localized validation warnings in the active language', async () => {
       await activateLanguage('fr-CA');
       try {
@@ -51,6 +65,9 @@ describe('tripStore — new actions', () => {
       useSaveSlotStore.setState({
         slots: [
           {
+            id: 'slot-0',
+            origin: 'local',
+            sortOrder: 0,
             slotIndex: 0,
             schemaVersion: 1,
             label: 'Slot 1',
@@ -81,6 +98,24 @@ describe('tripStore — new actions', () => {
       useTripStore.getState().setTripId('222222');
 
       expect(useTripStore.getState().tripId).toBe(prevId);
+      const toasts = useToastStore.getState().toasts;
+      expect(toasts[toasts.length - 1]?.title).toBe('Duplicate trip ID');
+    });
+
+    it('a trip can be renamed back to its own slot label', () => {
+      const meta = useTripStore.getState().meta;
+      const trip = useTripStore.getState().getSnapshot();
+      useSaveSlotStore.getState().saveToSlot(0, { ...trip, tripId: '222222', meta });
+      useTripStore.getState().setTripId('222222');
+      expect(useTripStore.getState().tripId).toBe('222222');
+    });
+
+    it('a different-uuid slot with the same label is still refused as duplicate', () => {
+      const trip = useTripStore.getState().getSnapshot();
+      const slot = { ...trip, tripId: '222222', meta: { ...useTripStore.getState().meta, uuid: '22222222-2222-4222-8222-222222222222' } };
+      useSaveSlotStore.getState().saveToSlot(0, slot);
+      useTripStore.getState().setTripId('222222');
+      expect(useTripStore.getState().tripId).not.toBe('222222');
       const toasts = useToastStore.getState().toasts;
       expect(toasts[toasts.length - 1]?.title).toBe('Duplicate trip ID');
     });
@@ -250,16 +285,16 @@ describe('tripStore — new actions', () => {
 
     it('does not add automatic exchange-rate hydration to history or dirty state', () => {
       useTripStore.getState().markClean();
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.9 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.9 }));
       expect(useTripStore.getState().isDirty).toBe(false);
       expect(useTripStore.getState().canUndo).toBe(false);
     });
 
     it('ignores fetched rate changes in saved history and recalculates dirty state at the baseline', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.9 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.9 }));
       useTripStore.getState().markClean();
       useTripStore.getState().setTripName('Changed');
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.8 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.8 }));
       useTripStore.getState().undo();
       expect(useTripStore.getState().tripName).toBe('My Trip');
       expect(useTripStore.getState().isDirty).toBe(false);
@@ -270,7 +305,7 @@ describe('tripStore — new actions', () => {
     });
 
     it('restores exchange-rate overrides without duplicating a currency', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.9 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.9 }));
       useTripStore.getState().markClean();
       useTripStore.getState().setExchangeRate('EUR', 1.5);
       useTripStore.getState().undo();
@@ -314,7 +349,7 @@ describe('tripStore — new actions', () => {
 
   describe('hydrateExchangeRates', () => {
     it('inverts incoming rate and stores rateToUSD', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
       expect(rate).toBeDefined();
       expect(rate!.rateToUSD).toBeCloseTo(1 / 0.91, 5);
@@ -322,29 +357,61 @@ describe('tripStore — new actions', () => {
 
     it('skips currencies where isOverridden is true', () => {
       useTripStore.getState().setExchangeRate('EUR', 1.5); // marks as overridden
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
       expect(rate!.rateToUSD).toBe(1.5); // unchanged
     });
 
     it('inserts new currencies not yet in store with isOverridden: false', () => {
-      useTripStore.getState().hydrateExchangeRates({ GBP: 0.77 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ GBP: 0.77 }));
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'GBP');
       expect(rate).toBeDefined();
       expect(rate!.isOverridden).toBe(false);
     });
 
     it('does not insert a USD entry', () => {
-      useTripStore.getState().hydrateExchangeRates({ USD: 1, EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ USD: 1, EUR: 0.91 }));
       const usdRate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'USD');
       expect(usdRate).toBeUndefined();
     });
 
     it('updates existing non-overridden rate', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.85 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.85 }));
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
       expect(rate!.rateToUSD).toBeCloseTo(1 / 0.85, 5);
+    });
+
+    it('hydrateExchangeRates writes fetchedAt asOf and source on non-overridden rates', () => {
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      expect(useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR')).toMatchObject({
+        fetchedAt: '2026-11-11T09:00:00.000Z', asOf: '2026-11-10', source: 'frankfurter',
+      });
+    });
+
+    it('overridden rates get no provenance', () => {
+      useTripStore.getState().setExchangeRate('EUR', 1.5);
+      const before = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      expect(useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR')).toEqual(before);
+    });
+
+    it('a refresh does not set isDirty, add an undo step or bump meta', () => {
+      useTripStore.getState().markClean();
+      const before = useTripStore.getState().meta;
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      expect(useTripStore.getState().isDirty).toBe(false);
+      expect(useTripStore.getState().canUndo).toBe(false);
+      expect(useTripStore.getState().meta).toEqual(before);
+    });
+
+    it('rates without provenance load unchanged and no keys are added', () => {
+      const legacyRate = { currency: 'EUR', rateToUSD: 1.25, isOverridden: false };
+      useTripStore.getState().loadSnapshot({ ...useTripStore.getState().getSnapshot(), exchangeRates: [legacyRate] });
+      expect(useTripStore.getState().exchangeRates[0]).toEqual(legacyRate);
+      expect(useTripStore.getState().exchangeRates[0]).not.toHaveProperty('fetchedAt');
+      expect(useTripStore.getState().exchangeRates[0]).not.toHaveProperty('asOf');
+      expect(useTripStore.getState().exchangeRates[0]).not.toHaveProperty('source');
     });
   });
 
@@ -357,11 +424,27 @@ describe('tripStore — new actions', () => {
     });
 
     it('updates existing rate and marks as overridden', () => {
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       useTripStore.getState().setExchangeRate('EUR', 1.5);
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
       expect(rate!.rateToUSD).toBe(1.5);
       expect(rate!.isOverridden).toBe(true);
+    });
+
+    it('removes fetched provenance when overriding a fetched rate in memory and storage', () => {
+      useTripStore.getState().hydrateExchangeRates({ ...rateRefresh({ EUR: 0.91 }), source: 'frankfurter' });
+      useTripStore.getState().setExchangeRate('EUR', 1.5);
+      const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR')!;
+      expect(rate.isOverridden).toBe(true);
+      expect(rate).not.toHaveProperty('fetchedAt');
+      expect(rate).not.toHaveProperty('asOf');
+      expect(rate).not.toHaveProperty('source');
+      const persisted = readPersisted(FIXTURE_KEYS.trip)!;
+      const persistedRate = (persisted.state.exchangeRates as Array<Record<string, unknown>>).find((r) => r.currency === 'EUR')!;
+      expect(persistedRate.isOverridden).toBe(true);
+      expect(persistedRate).not.toHaveProperty('fetchedAt');
+      expect(persistedRate).not.toHaveProperty('asOf');
+      expect(persistedRate).not.toHaveProperty('source');
     });
   });
 
@@ -376,7 +459,7 @@ describe('tripStore — new actions', () => {
     it('subsequent hydrateExchangeRates call overwrites the rate after override cleared', () => {
       useTripStore.getState().setExchangeRate('EUR', 1.5);
       useTripStore.getState().clearExchangeRateOverride('EUR');
-      useTripStore.getState().hydrateExchangeRates({ EUR: 0.91 });
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR');
       expect(rate!.rateToUSD).toBeCloseTo(1 / 0.91, 5);
     });
@@ -717,5 +800,96 @@ describe('tripStore — trip IDs and copies', () => {
     expect(state.couples).toBe(live.couples);
     expect(state.isDirty).toBe(false);
     expect(useSaveSlotStore.getState().slots[1]?.tripId).not.toBe(live.tripId);
+  });
+});
+
+describe('tripStore — save slot forks', () => {
+  beforeEach(() => {
+    useTripStore.getState().resetTrip();
+    useTripStore.getState().markClean();
+    useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+  });
+
+  it('the working trip adopts the fork meta and is not dirty after markClean', () => {
+    const live = useTripStore.getState().getSnapshot();
+    useTripStore.getState().markClean();
+    expect(useSaveSlotStore.getState().saveToSlot(0, live)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(1, { ...live, tripId: live.tripId === '999999' ? '999998' : '999999' })).toBe(true);
+
+    const forkMeta = useSaveSlotStore.getState().slots[1]!.data.meta!;
+    expect(forkMeta.uuid).not.toBe(live.meta!.uuid);
+    expect(forkMeta.forkedFrom).toBe(live.meta!.uuid);
+    expect(useTripStore.getState().meta).toEqual(forkMeta);
+    expect(useTripStore.getState().isDirty).toBe(false);
+  });
+});
+
+describe('tripStore — sync-ready metadata migration', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resetVersionedStorageSession();
+    useTripStore.getState().resetTrip();
+    localStorage.clear();
+    useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+  });
+
+  afterEach(() => {
+    resetVersionedStorageSession();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('migrates a v1.6.0 trip once: meta added, backup written, content unchanged', async () => {
+    seedPersisted(FIXTURE_KEYS.trip, V160_TRIP, 0);
+    await useTripStore.persist.rehydrate();
+    const persisted = readPersisted(FIXTURE_KEYS.trip);
+    expect(isValidTripMeta(persisted?.state.meta)).toBe(true);
+    expect(localStorage.getItem(`travel-toolkit-backup-v1.6:${FIXTURE_KEYS.trip}`)).not.toBeNull();
+    const { meta: _meta, ...content } = useTripStore.getState().getSnapshot();
+    expect(content).toEqual(V160_TRIP);
+  });
+
+  it('two further rehydrations keep the same uuid and perform no write', async () => {
+    seedPersisted(FIXTURE_KEYS.trip, V160_TRIP, 0);
+    await useTripStore.persist.rehydrate();
+    const uuid = useTripStore.getState().meta.uuid;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await useTripStore.persist.rehydrate();
+    await useTripStore.persist.rehydrate();
+    expect(useTripStore.getState().meta.uuid).toBe(uuid);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps meta outside undo history', () => {
+    const uuid = useTripStore.getState().meta.uuid;
+    useTripStore.getState().setTripName('History test');
+    useTripStore.getState().undo();
+    expect(useTripStore.getState().meta.uuid).toBe(uuid);
+  });
+
+  it('adopts a legacy trip theme into settings when the trip rehydrates first', async () => {
+    useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+    seedPersisted(FIXTURE_KEYS.trip, LEGACY_TRIP_THEME_ONLY, 0);
+    await useTripStore.persist.rehydrate();
+    expect(useSettingsStore.getState().themePreference).toBe('dark');
+  });
+
+  it('loads defaults and quarantines a newer envelope without overwriting it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const raw = JSON.stringify(CORRUPT_TRIP_ENVELOPE_99);
+    localStorage.setItem(FIXTURE_KEYS.trip, raw);
+    await useTripStore.persist.rehydrate();
+    expect(localStorage.getItem(FIXTURE_KEYS.trip)).toBe(raw);
+    useTripStore.getState().setTripName('X');
+    expect(localStorage.getItem(FIXTURE_KEYS.trip)).toBe(raw);
+    expect(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.trip}`)).not.toBeNull();
+  });
+
+  it('quarantines an unparseable value and loads defaults', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem(FIXTURE_KEYS.trip, CORRUPT_RAW);
+    await useTripStore.persist.rehydrate();
+    expect(useTripStore.getState().tripName).toBe('My Trip');
+    expect(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.trip}`)).not.toBeNull();
   });
 });

@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useDisclosure, useDisclosureStore } from './disclosureStore';
+import { resetVersionedStorageSession } from './persist';
 
 const KEY = 'travel-toolkit-ui-state';
+
+beforeEach(() => localStorage.clear());
 
 async function rehydrateWith(raw: string) {
   window.localStorage.setItem(KEY, raw);
@@ -12,6 +15,9 @@ async function rehydrateWith(raw: string) {
 describe('disclosureStore', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    useDisclosureStore.setState(useDisclosureStore.getInitialState(), true);
+    localStorage.clear();
+    resetVersionedStorageSession();
   });
 
   it('defaults open to an empty object', () => {
@@ -30,7 +36,7 @@ describe('disclosureStore', () => {
     expect(useDisclosureStore.getState().open).toEqual({ route: true, 'cost-breakdown': false });
   });
 
-  it('drops unknown ids and non-boolean values', async () => {
+  it('disclosure: non-boolean entries are dropped', async () => {
     await rehydrateWith(JSON.stringify({
       state: { open: { route: true, bogus: true, 'extra-currencies': 'yes', 'cost-breakdown': 1 } },
       version: 1,

@@ -9,7 +9,7 @@ import ToastViewport from '@/components/ToastViewport';
 import { exportWorkbook } from '@/lib/xlsx/exportWorkbook';
 import { buildExportFilename } from '@/lib/xlsx/filename';
 import { importWorkbook } from '@/lib/xlsx/importWorkbook';
-import { clearImportedTripGuard, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
+import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useToastStore } from '@/store/toastStore';
@@ -40,27 +40,43 @@ const baseSnapshot: TripSnapshot = {
   exchangeRates: [],
   region: 'Europe',
   targetCurrency: 'USD',
+  meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null },
 };
 
 const savedSnapshot: TripSnapshot = {
   ...baseSnapshot,
   tripId: '222222',
   tripName: 'Saved trip',
+  meta: { ...baseSnapshot.meta!, uuid: '22222222-2222-4222-8222-222222222222' },
 };
 
 const importedSnapshot: ExportableSnapshot = {
   ...baseSnapshot,
   tripId: '333333',
   tripName: 'Imported trip',
+  meta: { ...baseSnapshot.meta!, uuid: '33333333-3333-4333-8333-333333333333' },
 };
 
 const otherSnapshot: TripSnapshot = {
   ...baseSnapshot,
   tripId: '444444',
   tripName: 'Other trip',
+  meta: { ...baseSnapshot.meta!, uuid: '44444444-4444-4444-8444-444444444444' },
 };
 
-const sanitized = (snapshot: TripSnapshot) => ({ ...snapshot, tripStartDate: '', tripEndDate: '', stops: snapshot.stops ?? [] });
+const sanitized = (snapshot: TripSnapshot) => {
+  const live = useTripStore.getState();
+  const meta = snapshot.meta ?? (snapshot.tripId === live.tripId && snapshot.tripName === live.tripName
+    ? live.meta
+    : { uuid: expect.any(String), createdAt: expect.any(String), updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null });
+  return {
+    ...snapshot,
+    ...(meta ? { meta } : {}),
+    tripStartDate: '',
+    tripEndDate: '',
+    stops: snapshot.stops ?? [],
+  };
+};
 
 function card(slotIndex: number) {
   const element = document.querySelector<HTMLElement>(`[data-slot-index="${slotIndex}"]`);
@@ -184,7 +200,7 @@ describe('SaveDataPanel', () => {
       // The panel cancels its own continuation when it imports, so the guard is armed directly: the
       // live trip stands for one imported earlier whose ID already sits in Slot 1.
       useSaveSlotStore.getState().saveToSlot(0, { ...baseSnapshot, tripName: 'Older version' });
-      markImportedTripMatchesSlot(baseSnapshot.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(baseSnapshot));
       const onSaveComplete = vi.fn();
 
       const { rerender } = renderPanel({ onSaveComplete });
@@ -489,7 +505,7 @@ describe('SaveDataPanel', () => {
         save();
         fireEvent.click(within(screen.getByRole('dialog', { name: 'Overwrite Slot 1 with the imported trip?' })).getByRole('button', { name: 'Confirm' }));
         expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Imported trip');
-        expect(shouldConfirmFirstSave(importedSnapshot.tripId)).toBe(false);
+        expect(shouldConfirmFirstSave(guardTokenOf(importedSnapshot))).toBe(false);
 
         act(() => useTripStore.getState().setGlobalMarkup(5));
         save();
@@ -1231,7 +1247,7 @@ describe('SaveDataPanel', () => {
       await act(async () => { finish({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 }); });
 
       await waitFor(() => expect(useTripStore.getState().tripId).toBe(importedSnapshot.tripId));
-      expect(shouldConfirmFirstSave(importedSnapshot.tripId)).toBe(true);
+      expect(shouldConfirmFirstSave(guardTokenOf(importedSnapshot))).toBe(true);
     });
 
     it('flags an imported trip whose ID is already stored in a slot', async () => {
@@ -1241,7 +1257,7 @@ describe('SaveDataPanel', () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Import trip from file?' })).getByRole('button', { name: 'Import' }));
 
       await waitFor(() => expect(useTripStore.getState().tripId).toBe(importedSnapshot.tripId));
-      expect(shouldConfirmFirstSave(importedSnapshot.tripId)).toBe(true);
+      expect(shouldConfirmFirstSave(guardTokenOf(importedSnapshot))).toBe(true);
     });
 
     it('does not flag an imported trip that is not stored in any slot', async () => {
@@ -1250,7 +1266,7 @@ describe('SaveDataPanel', () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Import trip from file?' })).getByRole('button', { name: 'Import' }));
 
       await waitFor(() => expect(useTripStore.getState().tripId).toBe(importedSnapshot.tripId));
-      expect(shouldConfirmFirstSave(importedSnapshot.tripId)).toBe(false);
+      expect(shouldConfirmFirstSave(guardTokenOf(importedSnapshot))).toBe(false);
     });
   });
 

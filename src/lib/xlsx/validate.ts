@@ -1,4 +1,6 @@
 import { isValidDateOnly } from '@/lib/dateOnly';
+import { normalizeExchangeRates, normalizeTripDates, normalizeTripStructure, createTripMeta, repairTripMeta, UUID_RE, dateOrNull, isIsoTimestamp, migrateTripDocument } from '@/lib/tripDocument';
+import { reportDataIssues } from '@/lib/dataIssues';
 import type {
   Couple,
   NonPayingTraveller,
@@ -21,6 +23,7 @@ import {
   CURRENCIES,
   REGION_LIST,
   normalizeExtraCurrencies,
+  TRIP_DOC_SCHEMA_VERSION,
 } from '@/store/types';
 import type { CostLocation } from '@/store/types';
 import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
@@ -41,13 +44,12 @@ export function validateImportedSnapshot(
   const globalMarkup = clampNumber(raw.globalMarkup, 0, 9999, 66);
   const region = validateRegion(raw.region);
   const targetCurrency = validateCurrency(raw.targetCurrency, 'USD');
-  let tripStartDate = validateDate(raw.tripStartDate);
-  let tripEndDate = validateDate(raw.tripEndDate);
+  const tripStartDate = validateDate(raw.tripStartDate);
+  const tripEndDate = validateDate(raw.tripEndDate);
   if ((raw.tripStartDate && !tripStartDate) || (raw.tripEndDate && !tripEndDate)) warnings.push('Invalid trip dates were omitted.');
-  if (tripEndDate && (!tripStartDate || tripEndDate < tripStartDate)) {
+  const dates = normalizeTripDates(tripStartDate, tripEndDate).value;
+  if (tripEndDate && dates.tripEndDate === '') {
     warnings.push('Trip end date must be on or after the start date; trip dates were omitted.');
-    tripStartDate = '';
-    tripEndDate = '';
   }
   const extraCurrencies = normalizeExtraCurrencies(raw.extraCurrencies);
   const droppedExtraCurrencies = Array.isArray(raw.extraCurrencies)
@@ -95,22 +97,70 @@ export function validateImportedSnapshot(
 
   // Exchange rates
   const exchangeRates = validateExchangeRates(raw.exchangeRates ?? []);
+  const now = new Date().toISOString();
+  const m = raw.rawMeta ?? {};
+  let tripMeta;
+  if (typeof m['Trip UUID'] === 'string' && m['Trip UUID'].length > 0) {
+    if (!UUID_RE.test(m['Trip UUID'])) {
+      warnings.push('Invalid trip UUID in the file was replaced with a new one.');
+      tripMeta = createTripMeta(now);
+    } else {
+      const rawDocumentSchema = Number(m['Document Schema']);
+      const documentSchema = Number.isFinite(rawDocumentSchema) && rawDocumentSchema > TRIP_DOC_SCHEMA_VERSION
+        ? TRIP_DOC_SCHEMA_VERSION
+        : rawDocumentSchema;
+      if (Number.isFinite(rawDocumentSchema) && rawDocumentSchema > TRIP_DOC_SCHEMA_VERSION) {
+        warnings.push(`Document schema ${rawDocumentSchema} is newer than supported (${TRIP_DOC_SCHEMA_VERSION}); imported best-effort.`);
+      }
+      tripMeta = repairTripMeta({
+        uuid: m['Trip UUID'],
+        createdAt: dateOrNull(m['Created At']),
+        updatedAt: dateOrNull(m['Updated At']),
+        revision: Number(m['Revision']),
+        schemaVersion: documentSchema,
+        forkedFrom: dateOrNull(m['Forked From']),
+      }, now).value;
+    }
+  } else {
+    tripMeta = createTripMeta(now);
+  }
 
-  return {
+  const fetchedAt = isIsoTimestamp(m['Rates Fetched At']) ? m['Rates Fetched At'] : undefined;
+  const source: ExchangeRate['source'] = m['Rates Source'] === 'frankfurter' ? 'frankfurter' : undefined;
+  const asOf = isValidDateOnly(m['Rates As Of'] ?? '') ? m['Rates As Of'] : undefined;
+  const exchangeRatesWithProvenance = exchangeRates.map((rate) => rate.isOverridden ? rate : {
+    ...rate,
+    ...(fetchedAt === undefined ? {} : { fetchedAt }),
+    ...(source === undefined ? {} : { source }),
+    ...(asOf === undefined ? {} : { asOf }),
+  });
+  const structure = normalizeTripStructure({
+    tripStartDate: dates.tripStartDate,
+    tripEndDate: dates.tripEndDate,
+    stops,
+    extraCurrencies,
+    costs,
+  });
+  reportDataIssues('xlsx-import', structure.issues);
+
+  const result: ExportableSnapshot = {
     tripId,
     tripName,
     globalMarkup,
     couples,
     nonPayingTravellers,
-    costs,
-    stops,
-    extraCurrencies,
-    exchangeRates,
+    costs: structure.value.costs,
+    stops: structure.value.stops,
+    extraCurrencies: structure.value.extraCurrencies,
+    exchangeRates: exchangeRatesWithProvenance,
     region,
     targetCurrency,
-    tripStartDate,
-    tripEndDate,
+    tripStartDate: structure.value.tripStartDate,
+    tripEndDate: structure.value.tripEndDate,
+    meta: tripMeta,
   };
+  const migrated = migrateTripDocument(result, { now });
+  return migrated.kind === 'ok' ? migrated.doc as unknown as ExportableSnapshot : result;
 }
 
 function validateDate(raw: unknown): string {
@@ -347,7 +397,7 @@ function validateCosts(
 }
 
 function validateExchangeRates(raw: Partial<ExchangeRate>[]): ExchangeRate[] {
-  const result: ExchangeRate[] = [];
+  const candidates: ExchangeRate[] = [];
   const seen = new Set<string>();
 
   for (const r of raw) {
@@ -355,15 +405,12 @@ function validateExchangeRates(raw: Partial<ExchangeRate>[]): ExchangeRate[] {
     if (!currency || seen.has(currency)) continue;
     seen.add(currency);
 
-    const rateToUSD = Number(r.rateToUSD);
-    if (Number.isNaN(rateToUSD) || rateToUSD <= 0) continue;
-
-    result.push({
+    candidates.push({
       currency,
-      rateToUSD,
+      rateToUSD: Number(r.rateToUSD),
       isOverridden: r.isOverridden === true,
     });
   }
 
-  return result;
+  return normalizeExchangeRates(candidates).value;
 }

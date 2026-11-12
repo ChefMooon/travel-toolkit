@@ -59,7 +59,7 @@ export default function CostSummary() {
 
   useEffect(() => {
     if (tripRatesQuery.data) {
-      hydrateExchangeRates(tripRatesQuery.data.rates);
+      hydrateExchangeRates(tripRatesQuery.data);
     }
   }, [tripRatesQuery.data, hydrateExchangeRates]);
 

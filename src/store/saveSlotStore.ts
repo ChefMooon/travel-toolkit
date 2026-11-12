@@ -1,19 +1,28 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createPersistedStore, readRecord } from './persist';
 import {
   MAX_SAVE_SLOTS,
   MAX_SLOT_LABEL_LENGTH,
   MAX_TRIP_NAME_LENGTH,
   SAVE_SLOT_SCHEMA_VERSION,
+  TRIP_DOC_SCHEMA_VERSION,
+  type TripMeta,
   getDefaultSlotLabel,
   normalizeExtraCurrencies,
   type SaveSlot,
   type TripSnapshot,
+  type PersistedSlotV2,
 } from './types';
 import { useToastStore } from './toastStore';
 import { generateUniqueTripId } from './tripId';
 import { normalizeCostLinks, normalizeStops } from './tripRoute';
-import { isValidDateOnly } from '@/lib/dateOnly';
+import { normalizeTripDates, hasRequiredTripShape, validateTripFields } from '@/lib/tripDocument';
+import type { TripContent } from '@/lib/tripDocument';
+import { reportDataIssues } from '@/lib/dataIssues';
+import { isRecord } from '@/lib/isRecord';
+import { ensureTripMeta, forkTripMeta, isValidTripMeta, UUID_RE, newUuid } from '@/lib/tripDocument/meta';
+import { migrateTripDocument } from '@/lib/tripDocument/migrate';
+import { sameTrip, refOfSlot, refOfSnapshot, type TripRef } from '@/lib/tripDocument';
+import { isReadableSlotSchema } from './types';
 import i18n from '@/i18n';
 
 interface SaveSlotStore {
@@ -30,13 +39,31 @@ interface SaveSlotStore {
 
 export type SaveCopyResult = { ok: true; tripId: string } | { ok: false };
 
-// Slots are addressed by position for now. A future schema v2 would add a stable slot id and
-// `location: 'local' | 'cloud'`, plus a locked state for paid slots; capacity should then come
-// from the account rather than MAX_SAVE_SLOTS.
+type WorkingTripBridge = { getUuid: () => string; adoptMeta: (meta: TripMeta) => void };
+let workingTripBridge: WorkingTripBridge | null = null;
 
-type PersistedSaveSlotStore = Partial<Pick<SaveSlotStore, 'slots' | 'labels'>>;
+export function registerWorkingTripBridge(bridge: WorkingTripBridge | null): void {
+  workingTripBridge = bridge;
+}
+
+// Slot record v2 and the sync contract are documented in docs/data-sync-readiness.md.
+
+type PersistedSaveSlotStore = { slots?: unknown; labels?: unknown };
 
 const DEFAULT_LABELS = Array.from({ length: MAX_SAVE_SLOTS }, (_, index) => getDefaultSlotLabel(index));
+const PRESERVED_UNSUPPORTED_DOCUMENT_SLOT = Symbol('preservedUnsupportedDocumentSlot');
+type InternallyPreservedSlot = SaveSlot & { [PRESERVED_UNSUPPORTED_DOCUMENT_SLOT]?: unknown };
+
+function isPreservedSlot(slot: SaveSlot): boolean {
+  return (slot as InternallyPreservedSlot)[PRESERVED_UNSUPPORTED_DOCUMENT_SLOT] !== undefined
+    || isNewerSlotSchema(slot.schemaVersion)
+    || (isRecord(slot.data?.meta) && typeof slot.data.meta.schemaVersion === 'number' && slot.data.meta.schemaVersion > TRIP_DOC_SCHEMA_VERSION);
+}
+
+const SLOT_FIELD_FALLBACK: TripContent = {
+  tripId: '', tripName: '', globalMarkup: 0, couples: [], nonPayingTravellers: [], costs: [], stops: [],
+  extraCurrencies: [], exchangeRates: [], region: 'Europe', targetCurrency: 'USD', tripStartDate: '', tripEndDate: '',
+};
 
 function createDefaultState(): Pick<SaveSlotStore, 'slots' | 'labels'> {
   return {
@@ -60,16 +87,31 @@ function ensureLabelArrayLength(labels: string[]): string[] {
   });
 }
 
+export function deriveSlotSummary(data: TripSnapshot): Pick<SaveSlot, 'tripId' | 'tripName' | 'coupleCount' | 'costCount' | 'targetCurrency'> {
+  return { tripId: data.tripId, tripName: data.tripName, coupleCount: data.couples.length, costCount: data.costs.length, targetCurrency: data.targetCurrency };
+}
+
+function isNewerSlotSchema(v: unknown): v is number {
+  return typeof v === 'number' && v > SAVE_SLOT_SCHEMA_VERSION;
+}
+
+function toPersisted(slot: SaveSlot | null): PersistedSlotV2 | SaveSlot | null {
+  if (!slot) return null;
+  const preserved = (slot as InternallyPreservedSlot)[PRESERVED_UNSUPPORTED_DOCUMENT_SLOT];
+  if (preserved !== undefined) return preserved as SaveSlot;
+  if (isRecord(slot.data?.meta) && typeof slot.data.meta.schemaVersion === 'number' && slot.data.meta.schemaVersion > TRIP_DOC_SCHEMA_VERSION) return slot;
+  if (isNewerSlotSchema(slot.schemaVersion)) return slot;
+  return { id: slot.id, slotIndex: slot.slotIndex, schemaVersion: slot.schemaVersion, label: slot.label, savedAt: slot.savedAt, origin: slot.origin, sortOrder: slot.sortOrder, data: slot.data };
+}
+
 function sanitizeSnapshot(snapshot: TripSnapshot): TripSnapshot {
   const sanitized = { ...snapshot } as TripSnapshot & { theme?: unknown };
+  const meta = sanitized.meta;
+  delete sanitized.meta;
   delete sanitized.theme;
-  const valid = (value: unknown): value is string => {
-    return typeof value === 'string' && isValidDateOnly(value);
-  };
-  const start = valid(sanitized.tripStartDate) ? sanitized.tripStartDate : '';
-  const end = valid(sanitized.tripEndDate) ? sanitized.tripEndDate : '';
-  sanitized.tripStartDate = end && (!start || end < start) ? '' : start;
-  sanitized.tripEndDate = end && (!start || end < start) ? '' : end;
+  const { value: dates } = normalizeTripDates(sanitized.tripStartDate, sanitized.tripEndDate);
+  sanitized.tripStartDate = dates.tripStartDate;
+  sanitized.tripEndDate = dates.tripEndDate;
   // Normalize links against the stop list, then re-add stops last so key order (and so the JSON
   // comparison) is identical for old slots without stops and live snapshots.
   const stops = normalizeStops(sanitized.stops);
@@ -79,11 +121,25 @@ function sanitizeSnapshot(snapshot: TripSnapshot): TripSnapshot {
   const extraCurrencies = normalizeExtraCurrencies(sanitized.extraCurrencies);
   delete sanitized.extraCurrencies;
   if (extraCurrencies.length > 0) sanitized.extraCurrencies = extraCurrencies;
+  if (meta !== undefined) sanitized.meta = meta;
   return sanitized;
 }
 
+function comparisonProjection(snapshot: TripSnapshot): TripSnapshot {
+  const copy = sanitizeSnapshot(snapshot);
+  delete copy.meta;
+  copy.exchangeRates = copy.exchangeRates.map((rate) => {
+    const stripped = { ...rate };
+    delete stripped.fetchedAt;
+    delete stripped.asOf;
+    delete stripped.source;
+    return stripped;
+  });
+  return copy;
+}
+
 function snapshotsEqual(a: TripSnapshot, b: TripSnapshot): boolean {
-  return JSON.stringify(sanitizeSnapshot(a)) === JSON.stringify(sanitizeSnapshot(b));
+  return JSON.stringify(comparisonProjection(a)) === JSON.stringify(comparisonProjection(b));
 }
 
 export function findRelatedOlderSlotIndex(
@@ -91,7 +147,7 @@ export function findRelatedOlderSlotIndex(
   tripSnapshot: TripSnapshot
 ): number {
   return ensureSlotArrayLength(slots).findIndex(
-    (slot) => slot?.tripId === tripSnapshot.tripId && !snapshotsEqual(slot.data, tripSnapshot)
+    (slot) => slot !== null && slot !== undefined && sameTrip(refOfSlot(slot), refOfSnapshot(tripSnapshot)) && !snapshotsEqual(slot.data, tripSnapshot)
   );
 }
 
@@ -110,9 +166,7 @@ export function getTripSaveStatus(
     return { type: 'unsaved-changes', slotIndex: relatedSlotIndex };
   }
 
-  const currentSlotIndex = ensureSlotArrayLength(slots).findIndex(
-    (slot) => slot?.tripId === tripSnapshot.tripId
-  );
+  const currentSlotIndex = findSlotIndexByTrip(slots, refOfSnapshot(tripSnapshot));
   if (currentSlotIndex >= 0) {
     return { type: 'saved', slotIndex: currentSlotIndex };
   }
@@ -132,43 +186,74 @@ function normalizePersistedSlot(
   const slot = rawSlot as Partial<SaveSlot>;
   const data = slot.data;
 
+  if (isNewerSlotSchema(slot.schemaVersion)) {
+    const rawData: Record<string, unknown> = isRecord(data) ? data : {};
+    return {
+      ...slot,
+      id: typeof slot.id === 'string' ? slot.id : `unavailable-${slotIndex}`,
+      slotIndex,
+      sortOrder: slotIndex,
+      origin: 'local',
+      tripId: String(slot.tripId ?? rawData.tripId ?? ''),
+      tripName: String(slot.tripName ?? rawData.tripName ?? ''),
+      coupleCount: 0,
+      costCount: 0,
+      targetCurrency: '',
+      data: {
+        ...SLOT_FIELD_FALLBACK,
+        ...rawData,
+        couples: Array.isArray(rawData.couples) ? rawData.couples : [],
+        costs: Array.isArray(rawData.costs) ? rawData.costs : [],
+        nonPayingTravellers: Array.isArray(rawData.nonPayingTravellers) ? rawData.nonPayingTravellers : [],
+        stops: Array.isArray(rawData.stops) ? rawData.stops : [],
+        exchangeRates: Array.isArray(rawData.exchangeRates) ? rawData.exchangeRates : [],
+      } as TripSnapshot,
+      [PRESERVED_UNSUPPORTED_DOCUMENT_SLOT]: rawSlot,
+    } as InternallyPreservedSlot;
+  }
+
+  if (isRecord(data) && isRecord(data.meta) && typeof data.meta.schemaVersion === 'number' && data.meta.schemaVersion > TRIP_DOC_SCHEMA_VERSION) {
+    const id = typeof slot.id === 'string' ? slot.id : `unavailable-${slotIndex}`;
+    const snapshot = data as unknown as TripSnapshot;
+    const preserved: InternallyPreservedSlot = {
+      ...slot,
+      id,
+      origin: 'local',
+      slotIndex,
+      sortOrder: slotIndex,
+      tripId: typeof slot.tripId === 'string' ? slot.tripId : (typeof data.tripId === 'string' ? data.tripId : ''),
+      tripName: typeof slot.tripName === 'string' ? slot.tripName : (typeof data.tripName === 'string' ? data.tripName : ''),
+      coupleCount: typeof slot.coupleCount === 'number' ? slot.coupleCount : 0,
+      costCount: typeof slot.costCount === 'number' ? slot.costCount : 0,
+      targetCurrency: typeof slot.targetCurrency === 'string' ? slot.targetCurrency : '',
+      data: snapshot,
+      [PRESERVED_UNSUPPORTED_DOCUMENT_SLOT]: rawSlot,
+    } as InternallyPreservedSlot;
+    return preserved;
+  }
+
   if (!data) {
     return null;
   }
 
   const snapshot = sanitizeSnapshot(data as TripSnapshot);
-  const hasRequiredSnapshot =
-    typeof snapshot.tripId === 'string' &&
-    typeof snapshot.tripName === 'string' &&
-    typeof snapshot.targetCurrency === 'string' &&
-    typeof snapshot.region === 'string' &&
-    Array.isArray(snapshot.couples) &&
-    Array.isArray(snapshot.nonPayingTravellers) &&
-    Array.isArray(snapshot.costs) &&
-    Array.isArray(snapshot.exchangeRates) &&
-    typeof snapshot.globalMarkup === 'number';
+  if (!hasRequiredTripShape(snapshot)) return null;
+  const normalized = validateTripFields(snapshot as unknown as Record<string, unknown>, SLOT_FIELD_FALLBACK);
+  const dataSnapshot = normalized.value as TripSnapshot;
+  reportDataIssues('save-slots', normalized.issues);
 
-  if (!hasRequiredSnapshot) {
-    return null;
-  }
-
+  const summary = deriveSlotSummary(dataSnapshot);
   return {
-    slotIndex,
-    schemaVersion:
-      typeof slot.schemaVersion === 'number' ? slot.schemaVersion : SAVE_SLOT_SCHEMA_VERSION,
+    id: typeof slot.id === 'string' && slot.id.length ? slot.id : newUuid(),
+    origin: 'local', sortOrder: slotIndex, slotIndex,
+    schemaVersion: typeof slot.schemaVersion === 'number' ? slot.schemaVersion : SAVE_SLOT_SCHEMA_VERSION,
     label: (typeof slot.label === 'string' ? slot.label : labels[slotIndex] ?? getDefaultSlotLabel(slotIndex)).slice(
       0,
       MAX_SLOT_LABEL_LENGTH
     ),
-    tripId: typeof slot.tripId === 'string' ? slot.tripId : snapshot.tripId,
-    tripName: typeof slot.tripName === 'string' ? slot.tripName : snapshot.tripName,
+    ...summary,
     savedAt: typeof slot.savedAt === 'string' ? slot.savedAt : new Date().toISOString(),
-    coupleCount:
-      typeof slot.coupleCount === 'number' ? slot.coupleCount : snapshot.couples.length,
-    costCount: typeof slot.costCount === 'number' ? slot.costCount : snapshot.costs.length,
-    targetCurrency:
-      typeof slot.targetCurrency === 'string' ? slot.targetCurrency : snapshot.targetCurrency,
-    data: snapshot,
+    data: dataSnapshot,
   };
 }
 
@@ -193,7 +278,7 @@ export function normalizePersistedSaveSlotState(
 }
 
 function migrateSlot(slot: SaveSlot): SaveSlot | null {
-  if (slot.schemaVersion === SAVE_SLOT_SCHEMA_VERSION) {
+  if (isReadableSlotSchema(slot.schemaVersion) && (slot.data.meta?.schemaVersion ?? 0) <= TRIP_DOC_SCHEMA_VERSION) {
     return { ...slot, data: sanitizeSnapshot(slot.data) };
   }
 
@@ -217,6 +302,19 @@ export function findSlotIndexByTripId(
   return slots.findIndex((slot, index) => index !== excludeIndex && slot?.tripId === tripId);
 }
 
+export function findSlotIndexByTrip(slots: Array<SaveSlot | null>, ref: TripRef, excludeIndex?: number): number {
+  return slots.findIndex((slot, index) => index !== excludeIndex && slot !== null && slot !== undefined && sameTrip(refOfSlot(slot), ref));
+}
+
+export function findSlotIndexByUuid(
+  slots: Array<SaveSlot | null>,
+  uuid: string | undefined,
+  excludeIndex?: number
+): number {
+  if (uuid === undefined) return -1;
+  return slots.findIndex((slot, index) => index !== excludeIndex && slot?.data.meta?.uuid === uuid);
+}
+
 // Same UTF-16 limit as the inputs' maxLength, but never ends on half of a surrogate pair (e.g. an emoji).
 function truncateName(value: string, max: number): string {
   if (value.length <= max) return value;
@@ -231,15 +329,76 @@ function getCopyName(name: string): string {
   return truncateName(i18n.t('tripCopyName', { name: base }).trim(), MAX_TRIP_NAME_LENGTH);
 }
 
-let persistNormalizedSlots: (() => void) | undefined;
+function classifySlot(raw: unknown): 'null' | 'keep' | 'invalid' {
+  if (raw === null || raw === undefined) return 'null';
+  if (!isRecord(raw) || !isRecord(raw.data)) return 'invalid';
+  return hasRequiredTripShape(sanitizeSnapshot(raw.data as unknown as TripSnapshot)) ? 'keep' : 'invalid';
+}
 
-export const useSaveSlotStore = create<SaveSlotStore>()(
-  persist(
+export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Array<PersistedSlotV2 | SaveSlot | null>; labels: string[] }>({
+  id: 'saveSlots',
+  version: 1,
+  scope: 'sync',
+  partialize: (state) => ({ slots: state.slots.map(toPersisted), labels: state.labels }),
+  validate: (persisted, current) => {
+    const record = readRecord(persisted);
+    const normalized = normalizePersistedSaveSlotState(record.value as PersistedSaveSlotStore);
+    return { value: { ...current, ...normalized }, issues: record.issues };
+  },
+  needsMigration: (state) => {
+    if (!Array.isArray(state.slots) || state.slots.length > MAX_SAVE_SLOTS) return true;
+    return state.slots.some((raw) => {
+      if (raw === null || raw === undefined) return false;
+      if (!isRecord(raw)) return true;
+      if (isNewerSlotSchema(raw.schemaVersion)) return false;
+      return classifySlot(raw) === 'invalid' || raw.schemaVersion !== SAVE_SLOT_SCHEMA_VERSION
+        || typeof raw.id !== 'string' || !raw.id || raw.origin !== 'local'
+        || typeof raw.sortOrder !== 'number' || !Number.isFinite(raw.sortOrder)
+        || !isRecord(raw.data) || !isValidTripMeta(raw.data.meta) || 'theme' in raw.data || 'tripId' in raw;
+    });
+  },
+  migrate: (state, _version, ctx) => {
+    const quarantine: { reason: string; raw: unknown }[] = [];
+    const handedOut = new Set<string>();
+    const rawSlots = Array.isArray(state.slots) ? state.slots : [];
+    const slots = Array.from({ length: MAX_SAVE_SLOTS }, (_, index) => {
+      if (!Array.isArray(state.slots)) return null;
+      const raw = rawSlots[index];
+      const classification = classifySlot(raw);
+      if (classification === 'null') return null;
+      if (isRecord(raw) && isNewerSlotSchema(raw.schemaVersion)) return raw as unknown as SaveSlot;
+      if (classification === 'invalid') {
+        quarantine.push({ reason: 'invalid-slot', raw: { slotIndex: index, slot: raw } });
+        return null;
+      }
+      if (!isRecord(raw) || !isRecord(raw.data)) return null;
+      const savedAt = typeof raw.savedAt === 'string' ? raw.savedAt : ctx.now();
+      const label = typeof raw.label === 'string' ? raw.label : (Array.isArray(state.labels) && typeof state.labels[index] === 'string' ? state.labels[index] as string : getDefaultSlotLabel(index));
+      const tripId = String(raw.data.tripId ?? '');
+      const peer = ctx.peer('trip');
+      const peerMeta = isRecord(peer?.meta) ? peer.meta : null;
+      const peerUuid = peerMeta && peer && sameTrip({ tripId: typeof peer.tripId === 'string' ? peer.tripId : '' }, { tripId }) && typeof peerMeta.uuid === 'string' && UUID_RE.test(peerMeta.uuid) && !handedOut.has(tripId)
+        ? (handedOut.add(tripId), peerMeta.uuid) : undefined;
+      const result = migrateTripDocument(sanitizeSnapshot(raw.data as unknown as TripSnapshot), { peerUuid: (id) => id === tripId ? peerUuid : undefined, fallbackUpdatedAt: savedAt, now: ctx.now() });
+      if (result.kind === 'invalid') {
+        quarantine.push({ reason: 'invalid-slot', raw: { slotIndex: index, slot: raw } });
+        return null;
+      }
+      if (result.kind === 'unsupported') return raw as unknown as SaveSlot;
+      const data = result.doc as unknown as TripSnapshot;
+      return { id: typeof raw.id === 'string' && raw.id ? raw.id : ctx.newUuid(), slotIndex: index, schemaVersion: SAVE_SLOT_SCHEMA_VERSION, label: label.slice(0, MAX_SLOT_LABEL_LENGTH), savedAt, origin: 'local', sortOrder: index, data, ...deriveSlotSummary(data) };
+    });
+    if (Array.isArray(state.slots)) {
+      rawSlots.slice(MAX_SAVE_SLOTS).forEach((slot, offset) => {
+        if (slot !== null && slot !== undefined) quarantine.push({ reason: 'slot-overflow', raw: { slotIndex: MAX_SAVE_SLOTS + offset, slot } });
+      });
+    } else if (state.slots !== undefined) {
+      quarantine.push({ reason: 'slots-not-array', raw: state.slots });
+    }
+    return { kind: 'ok', state: { ...state, slots: slots.map((slot) => toPersisted(slot as SaveSlot | null)), labels: state.labels } as unknown as Record<string, unknown>, issues: [], quarantine };
+  },
+},
     (set, get) => {
-      persistNormalizedSlots = () => {
-        set((state) => normalizePersistedSaveSlotState(state));
-      };
-
       return {
         ...createDefaultState(),
 
@@ -248,7 +407,8 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
           return false;
         }
 
-        const snapshot = sanitizeSnapshot(tripSnapshot);
+        const now = new Date().toISOString();
+        let snapshot = ensureTripMeta(sanitizeSnapshot(tripSnapshot), now);
         const slots = ensureSlotArrayLength(get().slots);
         const labels = ensureLabelArrayLength(get().labels);
         const duplicateIndex = findDuplicateTripId(slots, snapshot.tripId, slotIndex);
@@ -261,18 +421,26 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
           return false;
         }
 
+        let adopted: TripMeta | undefined;
+        const originalUuid = snapshot.meta.uuid;
+        const homeIndex = findSlotIndexByUuid(slots, originalUuid, slotIndex);
+        if (homeIndex >= 0) {
+          const forkMeta = forkTripMeta(snapshot.meta, now);
+          snapshot = { ...snapshot, meta: forkMeta };
+          if (workingTripBridge?.getUuid() === originalUuid) adopted = forkMeta;
+        }
+
         const nextLabel = labels[slotIndex] ?? getDefaultSlotLabel(slotIndex);
 
         const slot: SaveSlot = {
+          id: slots[slotIndex]?.id ?? newUuid(),
+          origin: 'local',
+          sortOrder: slotIndex,
           slotIndex,
           schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
           label: nextLabel,
-          tripId: snapshot.tripId,
-          tripName: snapshot.tripName,
+          ...deriveSlotSummary(snapshot),
           savedAt: new Date().toISOString(),
-          coupleCount: snapshot.couples.length,
-          costCount: snapshot.costs.length,
-          targetCurrency: snapshot.targetCurrency,
           data: snapshot,
         };
 
@@ -282,6 +450,7 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
           nextSlots[slotIndex] = slot;
           return { slots: nextSlots, labels: nextLabels };
         });
+        if (adopted) workingTripBridge?.adoptMeta(adopted);
 
         return true;
       },
@@ -335,8 +504,8 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
         set((state) => {
           const nextSlots = ensureSlotArrayLength(state.slots);
           const labels = ensureLabelArrayLength(state.labels);
-          const first = nextSlots[firstSlotIndex] ? { ...nextSlots[firstSlotIndex]!, slotIndex: secondSlotIndex } : null;
-          const second = nextSlots[secondSlotIndex] ? { ...nextSlots[secondSlotIndex]!, slotIndex: firstSlotIndex } : null;
+          const first = nextSlots[firstSlotIndex] ? { ...nextSlots[firstSlotIndex]!, slotIndex: secondSlotIndex, sortOrder: secondSlotIndex } : null;
+          const second = nextSlots[secondSlotIndex] ? { ...nextSlots[secondSlotIndex]!, slotIndex: firstSlotIndex, sortOrder: firstSlotIndex } : null;
 
           if (first) {
             first.label = labels[secondSlotIndex] ?? getDefaultSlotLabel(secondSlotIndex);
@@ -364,7 +533,7 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
           const labels = ensureLabelArrayLength(state.labels);
           labels[slotIndex] = normalized;
           const existing = nextSlots[slotIndex];
-          if (existing) {
+          if (existing && !isPreservedSlot(existing)) {
             nextSlots[slotIndex] = { ...existing, label: normalized };
           }
           return { slots: nextSlots, labels };
@@ -381,13 +550,14 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
         if (!normalized || !existing) {
           return false;
         }
+        if (isPreservedSlot(existing)) return false;
 
         set((state) => {
           const nextSlots = ensureSlotArrayLength(state.slots);
           nextSlots[slotIndex] = {
             ...existing,
-            tripName: normalized,
             data: { ...existing.data, tripName: normalized },
+            ...deriveSlotSummary({ ...existing.data, tripName: normalized }),
           };
           return { slots: nextSlots };
         });
@@ -406,6 +576,8 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
         try {
           // Inside the try: structuredClone throws a DataCloneError on uncloneable input.
           copy = structuredClone(sourceSnapshot);
+          const now = new Date().toISOString();
+          copy.meta = forkTripMeta(ensureTripMeta(sourceSnapshot, now).meta, now);
           copy.tripId = generateUniqueTripId([...slotTripIds, sourceSnapshot.tripId, ...takenIds]);
         } catch {
           return { ok: false };
@@ -415,22 +587,5 @@ export const useSaveSlotStore = create<SaveSlotStore>()(
         return get().saveToSlot(slotIndex, copy) ? { ok: true, tripId: copy.tripId } : { ok: false };
       },
       };
-    },
-    {
-      name: 'travel-toolkit-save-slots',
-      version: 1,
-      migrate: (persistedState) => normalizePersistedSaveSlotState(persistedState as PersistedSaveSlotStore),
-      merge: (persistedState, currentState) => ({
-        ...currentState,
-        ...normalizePersistedSaveSlotState(persistedState as PersistedSaveSlotStore),
-      }),
-      onRehydrateStorage: () => (_state, error) => {
-        if (error) {
-          console.error('Unable to hydrate save slots.', error);
-          return;
-        }
-        persistNormalizedSlots?.();
-      },
     }
-  )
 );

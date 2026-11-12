@@ -105,13 +105,14 @@ const localeLoaders: Record<Exclude<AppLanguage, 'en'>, () => Promise<{ default:
 export async function activateLanguage(
   language: AppLanguage,
   loadLocale: () => Promise<{ default: Record<string, string> }> = localeLoaders[language as Exclude<AppLanguage, 'en'>],
+  source: 'user' | 'startup' = 'user',
 ): Promise<boolean> {
   if (activation?.language === language && activation.version === activationVersion) return activation.promise;
   const requestVersion = ++activationVersion;
   if (language === 'en') {
     if (!await changeLanguageForRequest('en', requestVersion)) return false;
     syncDocumentLocale('en', localeDirections.en);
-    useSettingsStore.getState().setLanguage('en');
+    source === 'user' ? useSettingsStore.getState().setLanguage('en') : useSettingsStore.getState().applyResolvedLanguage('en');
     return true;
   }
   const promise = (async () => {
@@ -121,7 +122,7 @@ export async function activateLanguage(
       i18n.addResourceBundle(language, 'translation', module.default, true, true);
       if (!await changeLanguageForRequest(language, requestVersion)) return false;
       syncDocumentLocale(language, localeDirections[language]);
-      useSettingsStore.getState().setLanguage(language);
+      source === 'user' ? useSettingsStore.getState().setLanguage(language) : useSettingsStore.getState().applyResolvedLanguage(language);
       return true;
     } catch (error) {
       if (requestVersion !== activationVersion) return false;

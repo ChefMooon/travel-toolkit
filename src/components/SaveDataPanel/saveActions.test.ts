@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearImportedTripGuard, getImportedTripGuard, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
+import { clearImportedTripGuard, getImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
@@ -18,6 +18,7 @@ const live: TripSnapshot = {
   exchangeRates: [],
   region: 'Europe',
   targetCurrency: 'EUR',
+  meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null },
 };
 const other: TripSnapshot = { ...live, tripId: '222222', tripName: 'Other trip' };
 
@@ -107,32 +108,38 @@ describe('saveActions', () => {
 
     it('asks for confirmation once after an import matched the home slot, then clears the guard', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
 
       expect(quickSaveActiveTrip()).toEqual({ type: 'needs-confirm', slotIndex: 0 });
       expect(slots()[0]?.tripName).toBe('Older');
 
       expect(quickSaveActiveTrip({ confirmed: true })).toEqual({ type: 'saved', slotIndex: 0 });
       expect(slots()[0]?.tripName).toBe('Live trip');
-      expect(shouldConfirmFirstSave(live.tripId)).toBe(false);
+      expect(shouldConfirmFirstSave(guardTokenOf(live))).toBe(false);
+    });
+
+    it('the import guard triggers on a uuid match only', () => {
+      useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
+      markImportedTripMatchesSlot(live.tripId);
+      expect(quickSaveActiveTrip()).toEqual({ type: 'saved', slotIndex: 0 });
     });
 
     it('asks again after Undo of a confirmed save over the slot an import matched', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
       quickSaveActiveTrip({ confirmed: true });
 
       toasts()[0]!.action!.onAction();
 
       expect(slots()[0]?.tripName).toBe('Older');
-      expect(shouldConfirmFirstSave(live.tripId)).toBe(true);
+      expect(shouldConfirmFirstSave(guardTokenOf(live))).toBe(true);
       expect(quickSaveActiveTrip()).toEqual({ type: 'needs-confirm', slotIndex: 0 });
       expect(slots()[0]?.tripName).toBe('Older');
     });
 
     it('does not bring the import guard back when the trip identity changed before Undo', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
       quickSaveActiveTrip({ confirmed: true });
       const [toast] = toasts();
       // Same ID, new identity (e.g. reloaded): the restored guard must not outlive the change.
@@ -141,7 +148,7 @@ describe('saveActions', () => {
       toast!.action!.onAction();
 
       expect(slots()[0]?.tripName).toBe('Older');
-      expect(shouldConfirmFirstSave(live.tripId)).toBe(false);
+      expect(shouldConfirmFirstSave(guardTokenOf(live))).toBe(false);
     });
 
     it('does not create an import guard on Undo when none was set', () => {
@@ -150,15 +157,15 @@ describe('saveActions', () => {
 
       toasts()[0]!.action!.onAction();
 
-      expect(shouldConfirmFirstSave(live.tripId)).toBe(false);
+      expect(shouldConfirmFirstSave(guardTokenOf(live))).toBe(false);
     });
 
     it('keeps watching trip identity after the guard comes back with Undo', () => {
       useSaveSlotStore.getState().saveToSlot(0, { ...live, tripName: 'Older' });
-      markImportedTripMatchesSlot(live.tripId);
+      markImportedTripMatchesSlot(guardTokenOf(live));
       quickSaveActiveTrip({ confirmed: true });
       toasts()[0]!.action!.onAction();
-      expect(shouldConfirmFirstSave(live.tripId)).toBe(true);
+      expect(shouldConfirmFirstSave(guardTokenOf(live))).toBe(true);
 
       useTripStore.getState().resetTrip();
 
@@ -177,7 +184,7 @@ describe('saveActions', () => {
 
     it('saves, marks clean and clears the import guard', () => {
       useTripStore.getState().setTripName('Edited');
-      markImportedTripMatchesSlot(useTripStore.getState().tripId);
+      markImportedTripMatchesSlot(guardTokenOf(useTripStore.getState().getSnapshot()));
 
       expect(saveActiveTripToSlot(2)).toEqual({ type: 'saved', slotIndex: 2 });
       expect(slots()[2]?.tripName).toBe('Edited');

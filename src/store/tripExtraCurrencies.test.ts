@@ -161,11 +161,12 @@ describe('extra currency snapshots and persistence', () => {
   });
 
   it('keeps empty extras absent so legacy saves remain JSON-identical and report saved', () => {
-    expect(SAVE_SLOT_SCHEMA_VERSION).toBe(1);
+    expect(SAVE_SLOT_SCHEMA_VERSION).toBe(2);
     const legacy = oldSnapshot();
     const live = { ...legacy, extraCurrencies: [] };
     const savedLegacy = normalizePersistedSaveSlotState({
       slots: [{
+        id: 'slot-0', origin: 'local', sortOrder: 0,
         slotIndex: 0,
         schemaVersion: 1,
         label: 'Slot 1',

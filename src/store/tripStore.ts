@@ -1,6 +1,4 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import type { Couple, NonPayingTraveller, CostEntry, CostLocation, ExchangeRate, Region, Stop, TripSnapshot } from './types';
+import type { Couple, NonPayingTraveller, CostEntry, CostLocation, ExchangeRate, RateRefresh, Region, Stop, TripSnapshot, TripMeta } from './types';
 import {
   MAX_GROUPS,
   MAX_KIDS_PER_GROUP,
@@ -14,29 +12,26 @@ import {
 import { isSameLocation, normalizeCostLinks, normalizeLocation, normalizeStops } from './tripRoute';
 import { useToastStore } from './toastStore';
 import i18n from '@/i18n';
-import { useSaveSlotStore } from './saveSlotStore';
-import { migrateLegacyThemePreferenceBeforeTripCleanup, useSettingsStore } from './settingsStore';
+import { registerWorkingTripBridge, useSaveSlotStore } from './saveSlotStore';
+import { useSettingsStore } from './settingsStore';
 import { getAvailableCurrencies, getDefaultCurrency, REGION_LIST } from './types';
 import { isValidDateOnly } from '@/lib/dateOnly';
 import { generateTripId } from './tripId';
+import { bumpTripMeta, createTripMeta, ensureTripMeta, isValidTripMeta, migrateTripDocument, normalizeTripDocument, pickTripContent, sameTrip, TRIP_CONTENT_FIELDS, type TripContent, type TripContentField, UUID_RE } from '@/lib/tripDocument';
+import { isRecord } from '@/lib/isRecord';
+import { createPersistedStore, type MigrationResult } from './persist';
+import { TRIP_DOC_SCHEMA_VERSION } from './types';
+import { adoptLegacyTheme } from './settingsStore';
+import { reportDataIssues } from '@/lib/dataIssues';
 
 function generateId(): string {
   return crypto.randomUUID();
 }
 
 function hasDuplicateSavedTripId(tripId: string): boolean {
-  return useSaveSlotStore.getState().slots.some((slot) => slot?.tripId === tripId);
+  const liveUuid = useTripStore.getState().meta?.uuid;
+  return useSaveSlotStore.getState().slots.some((slot) => slot?.tripId === tripId && !(typeof slot.data.meta?.uuid === 'string' && slot.data.meta.uuid.length > 0 && slot.data.meta.uuid === liveUuid));
 }
-
-function normalizeTripDates(start: unknown, end: unknown): { tripStartDate: string; tripEndDate: string } {
-  const tripStartDate = typeof start === 'string' && isValidDateOnly(start) ? start : '';
-  const tripEndDate = typeof end === 'string' && isValidDateOnly(end) ? end : '';
-  if (tripEndDate && (!tripStartDate || tripEndDate < tripStartDate)) return { tripStartDate: '', tripEndDate: '' };
-  return { tripStartDate, tripEndDate };
-}
-
-// Capture the old trip-owned theme before persistence hydration strips it.
-migrateLegacyThemePreferenceBeforeTripCleanup();
 
 interface TripStore {
   tripId: string;
@@ -54,6 +49,7 @@ interface TripStore {
   dateDraftError: string;
   targetCurrency: string;
   tripIdentityRevision: number;
+  meta: TripMeta;
   isDirty: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -104,11 +100,12 @@ interface TripStore {
 
   // Exchange rate actions
   setExchangeRate: (currency: string, rate: number) => void;
-  hydrateExchangeRates: (freshRates: Record<string, number>) => void;
+  hydrateExchangeRates: (refresh: RateRefresh) => void;
   clearExchangeRateOverride: (currency: string) => void;
 
   // Snapshot and dirty state
   getSnapshot: () => TripSnapshot;
+  adoptMeta: (meta: TripMeta) => void;
   loadSnapshot: (snapshot: TripSnapshot) => void;
   markClean: () => void;
   /** markClean that can be reverted: the token puts the previous clean baseline back (see restoreCleanBaseline). */
@@ -142,6 +139,7 @@ function getNewTripDefaults() {
 }
 
 const initialState = {
+  meta: createTripMeta(new Date().toISOString()),
   tripId: generateTripId(),
   tripName: 'My Trip',
   globalMarkup: 66,
@@ -161,7 +159,7 @@ const initialState = {
   canRedo: false,
 };
 
-type HistorySnapshot = Pick<TripStore, 'tripId' | 'tripName' | 'globalMarkup' | 'couples' | 'nonPayingTravellers' | 'costs' | 'stops' | 'extraCurrencies' | 'exchangeRates' | 'region' | 'targetCurrency' | 'tripStartDate' | 'tripEndDate'>;
+type HistorySnapshot = Pick<TripStore, TripContentField>;
 const HISTORY_LIMIT = 100;
 let past: HistorySnapshot[] = [];
 let future: HistorySnapshot[] = [];
@@ -169,15 +167,16 @@ let baseline: HistorySnapshot | null = null;
 let historyReady = false;
 let applyingHistory = false;
 let suppressHistory = false;
+let hydrating = false;
 /** Opaque handle returned by markCleanForUndo. */
 export interface CleanBaselineToken {
   readonly previous: HistorySnapshot | null;
   readonly marked: HistorySnapshot;
 }
-function snapshotOf(state: HistorySnapshot): HistorySnapshot {
+function snapshotOf(state: TripContent): HistorySnapshot {
   // Zustand actions replace arrays/objects instead of mutating them, so retaining
   // these references gives us cheap snapshots with structural sharing.
-  return { tripId: state.tripId, tripName: state.tripName, globalMarkup: state.globalMarkup, couples: state.couples, nonPayingTravellers: state.nonPayingTravellers, costs: state.costs, stops: state.stops, extraCurrencies: state.extraCurrencies, exchangeRates: state.exchangeRates, region: state.region, targetCurrency: state.targetCurrency, tripStartDate: state.tripStartDate, tripEndDate: state.tripEndDate };
+  return pickTripContent(state);
 }
 function sameOverrides(a: ExchangeRate[], b: ExchangeRate[]): boolean {
   const left = a.filter((rate) => rate.isOverridden);
@@ -187,11 +186,23 @@ function sameOverrides(a: ExchangeRate[], b: ExchangeRate[]): boolean {
     return !!other && rate.currency === other.currency && rate.rateToUSD === other.rateToUSD;
   });
 }
+const FIELD_EQUALS: { [K in TripContentField]: (a: HistorySnapshot[K], b: HistorySnapshot[K]) => boolean } = {
+  tripId: (a, b) => a === b,
+  tripName: (a, b) => a === b,
+  globalMarkup: (a, b) => a === b,
+  couples: (a, b) => sameArray(a, b),
+  nonPayingTravellers: (a, b) => sameArray(a, b),
+  costs: (a, b) => sameArray(a, b),
+  stops: (a, b) => sameArray(a, b),
+  extraCurrencies: (a, b) => sameArray(a, b),
+  exchangeRates: (a, b) => a === b || sameOverrides(a, b),
+  region: (a, b) => a === b,
+  targetCurrency: (a, b) => a === b,
+  tripStartDate: (a, b) => a === b,
+  tripEndDate: (a, b) => a === b,
+};
 function same(a: HistorySnapshot, b: HistorySnapshot): boolean {
-  return a.tripId === b.tripId && a.tripName === b.tripName && a.globalMarkup === b.globalMarkup &&
-    sameArray(a.couples, b.couples) && sameArray(a.nonPayingTravellers, b.nonPayingTravellers) && sameArray(a.costs, b.costs) && sameArray(a.stops, b.stops) && sameArray(a.extraCurrencies, b.extraCurrencies) &&
-    (a.exchangeRates === b.exchangeRates || sameOverrides(a.exchangeRates, b.exchangeRates)) &&
-    a.region === b.region && a.targetCurrency === b.targetCurrency && a.tripStartDate === b.tripStartDate && a.tripEndDate === b.tripEndDate;
+  return TRIP_CONTENT_FIELDS.every((field) => (FIELD_EQUALS[field] as (x: unknown, y: unknown) => boolean)(a[field], b[field]));
 }
 function sameArray<T>(a: T[], b: T[]): boolean {
   if (a === b) return true;
@@ -209,8 +220,41 @@ function restoreRates(current: ExchangeRate[], snapshot: ExchangeRate[]): Exchan
   return [...byCurrency.values()];
 }
 
-export const useTripStore = create<TripStore>()(
-  persist(
+export const useTripStore = createPersistedStore<TripStore, TripContent & { meta: TripMeta }>({
+    id: 'trip', version: 0, scope: 'sync',
+    partialize: (state) => ({ ...pickTripContent(state), meta: state.meta }),
+    onBeforeHydrate: () => { hydrating = true; },
+    onHydrated: (state) => state.markClean(),
+    onHydrateSettled: () => { hydrating = false; },
+    validate: (persisted, current) => {
+      if (persisted === undefined || persisted === null) return { value: current, issues: [] };
+      if (!isRecord(persisted)) return { value: current, issues: [{ code: 'state-invalid', path: '', action: 'defaulted' }] };
+      const raw = { ...persisted };
+      delete raw.theme;
+      const normalized = normalizeTripDocument(raw, pickTripContent(current));
+      const issues = [...normalized.issues];
+      const meta = isValidTripMeta(raw.meta) ? raw.meta : current.meta;
+      if ('meta' in raw && !isValidTripMeta(raw.meta)) issues.push({ code: 'meta-invalid', path: 'meta', action: 'defaulted' });
+      return { value: { ...current, ...pickTripContent(normalized.value as TripContent), meta } as TripStore, issues };
+    },
+    needsMigration: (state) => 'theme' in state || !isValidTripMeta(state.meta) || state.meta.schemaVersion !== TRIP_DOC_SCHEMA_VERSION,
+    migrate: (state, _version, ctx): MigrationResult => {
+      if (state.theme === 'light' || state.theme === 'dark') adoptLegacyTheme(state.theme);
+      const peerUuid = (tripId: string): string | undefined => {
+        const slots = ctx.peer('saveSlots')?.slots;
+        if (!Array.isArray(slots)) return undefined;
+        for (const slot of slots) {
+          if (!isRecord(slot) || !isRecord(slot.data) || !sameTrip({ tripId: String(slot.data.tripId ?? '') }, { tripId }) || !isRecord(slot.data.meta)) continue;
+          if (typeof slot.data.meta.uuid === 'string' && UUID_RE.test(slot.data.meta.uuid)) return slot.data.meta.uuid;
+        }
+        return undefined;
+      };
+      const result = migrateTripDocument(state, { peerUuid, now: ctx.now() });
+      if (result.kind === 'unsupported') return { kind: 'unsupported', reason: 'trip meta schema is newer' };
+      if (result.kind === 'invalid') return { kind: 'ok', state: {}, issues: [], quarantine: [{ reason: 'invalid-trip', raw: state }] };
+      return { kind: 'ok', state: result.doc, issues: result.issues };
+    },
+  },
     (set, get) => ({
       ...initialState,
       undo: () => {
@@ -218,14 +262,16 @@ export const useTripStore = create<TripStore>()(
         const current = snapshotOf(get());
         const previous = past.pop()!;
         future.push(current);
-        applyingHistory = true; set({ ...previous, dateDraftError: '', exchangeRates: restoreRates(get().exchangeRates, previous.exchangeRates), canUndo: past.length > 0, canRedo: true, isDirty: !baseline || !same(previous, baseline) }); applyingHistory = false;
+        applyingHistory = true; set({ ...previous, dateDraftError: '', exchangeRates: restoreRates(get().exchangeRates, previous.exchangeRates), canUndo: past.length > 0, canRedo: true, isDirty: !baseline || !same(previous, baseline), // D6: history navigation counts as an edit for sync
+          meta: bumpTripMeta(get().meta, new Date().toISOString()) }); applyingHistory = false;
       },
       redo: () => {
         if (!future.length) return;
         const current = snapshotOf(get());
         const next = future.pop()!;
         past.push(current);
-        applyingHistory = true; set({ ...next, dateDraftError: '', exchangeRates: restoreRates(get().exchangeRates, next.exchangeRates), canUndo: true, canRedo: future.length > 0, isDirty: !baseline || !same(next, baseline) }); applyingHistory = false;
+        applyingHistory = true; set({ ...next, dateDraftError: '', exchangeRates: restoreRates(get().exchangeRates, next.exchangeRates), canUndo: true, canRedo: future.length > 0, isDirty: !baseline || !same(next, baseline), // D6: history navigation counts as an edit for sync
+          meta: bumpTripMeta(get().meta, new Date().toISOString()) }); applyingHistory = false;
       },
 
       setTripId: (tripId) => {
@@ -568,9 +614,10 @@ export const useTripStore = create<TripStore>()(
         set((state) => {
           const existing = state.exchangeRates.find((r) => r.currency === currency);
           if (existing) {
+            const { fetchedAt: _fetchedAt, asOf: _asOf, source: _source, ...rate } = existing;
             return {
               exchangeRates: state.exchangeRates.map((r) =>
-                r.currency === currency ? { ...r, rateToUSD, isOverridden: true } : r
+                r.currency === currency ? { ...rate, rateToUSD, isOverridden: true } : r
               ),
               isDirty: true,
             };
@@ -581,20 +628,20 @@ export const useTripStore = create<TripStore>()(
           };
         }),
 
-      hydrateExchangeRates: (freshRates) => {
+      hydrateExchangeRates: (refresh) => {
         suppressHistory = true;
         set((state) => {
           const newRates = [...state.exchangeRates];
-          for (const [currency, rate] of Object.entries(freshRates)) {
+          for (const [currency, rate] of Object.entries(refresh.rates)) {
             if (currency === 'USD') continue;
             const existingIdx = newRates.findIndex((r) => r.currency === currency);
             if (existingIdx >= 0) {
               const entry = newRates[existingIdx]!;
               if (!entry.isOverridden) {
-                newRates[existingIdx] = { ...entry, rateToUSD: 1 / rate };
+                newRates[existingIdx] = { ...entry, rateToUSD: 1 / rate, fetchedAt: refresh.fetchedAt, asOf: refresh.updatedAt || null, source: refresh.source ?? 'frankfurter' };
               }
             } else {
-              newRates.push({ currency, rateToUSD: 1 / rate, isOverridden: false });
+              newRates.push({ currency, rateToUSD: 1 / rate, isOverridden: false, fetchedAt: refresh.fetchedAt, asOf: refresh.updatedAt || null, source: refresh.source ?? 'frankfurter' });
             }
           }
           return { exchangeRates: newRates };
@@ -611,48 +658,27 @@ export const useTripStore = create<TripStore>()(
         })),
 
       getSnapshot: () => {
-        const state = get();
-        return {
-          tripId: state.tripId,
-          tripName: state.tripName,
-          globalMarkup: state.globalMarkup,
-          couples: state.couples,
-          nonPayingTravellers: state.nonPayingTravellers,
-          costs: state.costs,
-          stops: state.stops,
-          extraCurrencies: state.extraCurrencies,
-          exchangeRates: state.exchangeRates,
-          region: state.region,
-          targetCurrency: state.targetCurrency,
-          tripStartDate: state.tripStartDate,
-          tripEndDate: state.tripEndDate,
-        };
+        return { ...pickTripContent(get()), meta: get().meta };
       },
+      adoptMeta: (meta) => set({ meta }),
 
       loadSnapshot: (snapshot) => {
         if (get().dateDraftError) useToastStore.getState().pushToast({ type: 'warning', title: i18n.t('tripDateDraftDiscarded'), message: i18n.t('loadingTripReplacedDateDraft') });
-        const sanitizedSnapshot = { ...snapshot, ...normalizeTripDates(snapshot.tripStartDate, snapshot.tripEndDate) } as TripSnapshot & { theme?: unknown };
-        delete sanitizedSnapshot.theme;
-        // Always replace stops/costs with normalized values so a stale route never carries over.
-        const stops = normalizeStops(snapshot.stops);
-        const extraCurrencies = normalizeExtraCurrencies(snapshot.extraCurrencies);
-        const costs = normalizeCostLinks(Array.isArray(snapshot.costs) ? snapshot.costs : [], stops);
-        sanitizedSnapshot.costs = costs;
-        sanitizedSnapshot.stops = stops;
-        sanitizedSnapshot.extraCurrencies = extraCurrencies;
+        const { value, issues } = normalizeTripDocument(snapshot, pickTripContent(get()));
+        const meta = ensureTripMeta(snapshot, new Date().toISOString()).meta;
+        reportDataIssues('load-snapshot', issues);
+        const content = pickTripContent(value as TripContent);
         past = []; future = [];
         suppressHistory = true;
         set({
-          ...sanitizedSnapshot,
-          stops,
-          extraCurrencies,
-          costs,
+          ...content,
+          meta,
           dateDraftError: '',
           tripIdentityRevision: get().tripIdentityRevision + 1,
           isDirty: false,
         });
         suppressHistory = false;
-        past = []; future = []; baseline = snapshotOf({ ...sanitizedSnapshot, stops, extraCurrencies, costs, tripStartDate: sanitizedSnapshot.tripStartDate ?? '', tripEndDate: sanitizedSnapshot.tripEndDate ?? '' }); historyReady = true;
+        past = []; future = []; baseline = snapshotOf(content); historyReady = true;
         set({ canUndo: false, canRedo: false });
       },
 
@@ -679,6 +705,7 @@ export const useTripStore = create<TripStore>()(
           ...initialState,
           ...getNewTripDefaults(),
           tripId: generateTripId(),
+          meta: createTripMeta(new Date().toISOString()),
           tripIdentityRevision: get().tripIdentityRevision + 1,
           isDirty: false,
           canUndo: false, canRedo: false,
@@ -687,67 +714,27 @@ export const useTripStore = create<TripStore>()(
         suppressHistory = false;
       },
     }),
-    {
-      name: 'travel-toolkit-trip-data',
-      merge: (persistedState, currentState) => {
-        const persisted = persistedState && typeof persistedState === 'object'
-          ? { ...persistedState as Record<string, unknown> }
-          : {};
-        const hadLegacyTheme = Object.prototype.hasOwnProperty.call(persisted, 'theme');
-        delete persisted.theme;
-        const stops = normalizeStops(persisted.stops);
-        const extraCurrencies = normalizeExtraCurrencies(persisted.extraCurrencies);
-        const costs = Array.isArray(persisted.costs)
-          ? normalizeCostLinks(persisted.costs as CostEntry[], stops)
-          : currentState.costs;
-        return {
-          ...currentState,
-          ...persisted,
-          stops,
-          extraCurrencies,
-          costs,
-          ...normalizeTripDates(persisted.tripStartDate, persisted.tripEndDate),
-          ...(hadLegacyTheme ? { isDirty: false } : {}),
-        } as TripStore;
-      },
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('Unable to hydrate trip data.', error);
-          return;
-        }
-        state?.markClean();
-      },
-      partialize: (state) => ({
-        tripId: state.tripId,
-        tripName: state.tripName,
-        globalMarkup: state.globalMarkup,
-        couples: state.couples,
-        nonPayingTravellers: state.nonPayingTravellers,
-        costs: state.costs,
-        stops: state.stops,
-        extraCurrencies: state.extraCurrencies,
-        exchangeRates: state.exchangeRates,
-        region: state.region,
-        targetCurrency: state.targetCurrency,
-        tripStartDate: state.tripStartDate,
-        tripEndDate: state.tripEndDate,
-      }),
-    }
-  )
 );
 
+registerWorkingTripBridge({
+  getUuid: () => useTripStore.getState().meta.uuid,
+  adoptMeta: (meta) => useTripStore.getState().adoptMeta(meta),
+});
+
 useTripStore.subscribe((state, previous) => {
-  if (applyingHistory || suppressHistory) return;
+  if (applyingHistory || suppressHistory || hydrating) return;
   if (!historyReady) { baseline ??= snapshotOf(previous); historyReady = true; }
   const didChange = !same(snapshotOf(state), snapshotOf(previous));
+  let recorded = false;
   if (didChange && state !== previous) {
+    recorded = true;
     past.push(snapshotOf(previous));
     if (past.length > HISTORY_LIMIT) past.shift();
     future = [];
     baseline ??= snapshotOf(previous);
   }
   const expectedDirty = !baseline || !same(snapshotOf(state), baseline);
-  if ((didChange && (!state.canUndo || state.canRedo)) || state.isDirty !== expectedDirty) {
-    useTripStore.setState({ ...(didChange ? { canUndo: past.length > 0, canRedo: false } : {}), isDirty: expectedDirty });
+  if (recorded || (didChange && (!state.canUndo || state.canRedo)) || state.isDirty !== expectedDirty) {
+    useTripStore.setState({ ...(didChange ? { canUndo: past.length > 0, canRedo: false } : {}), ...(recorded ? { meta: bumpTripMeta(state.meta, new Date().toISOString()) } : {}), isDirty: expectedDirty });
   }
 });

@@ -1,16 +1,62 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mapBrowserLanguage, useSettingsStore } from './settingsStore';
+import { V160_SETTINGS, FIXTURE_KEYS, LEGACY_TRIP_THEME_ONLY } from './persistedFixtures';
+import { seedPersisted } from './persistTestHelpers';
+import { resetVersionedStorageSession } from './persist';
 
 describe('global settings', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { resetVersionedStorageSession(); vi.restoreAllMocks(); });
   beforeEach(() => {
+    resetVersionedStorageSession();
     localStorage.clear();
     useSettingsStore.persist.clearStorage();
     useSettingsStore.setState({ measurementSystem: 'metric', clockFormat: '12h', preferredCurrency: 'USD', preferredRegion: null, language: 'en' });
+    localStorage.clear();
   });
 
   it('provides the requested defaults', () => {
     expect(useSettingsStore.getState()).toMatchObject({ measurementSystem: 'metric', clockFormat: '12h', preferredCurrency: 'USD', preferredRegion: null, language: 'en' });
+  });
+
+  it('loading defaults writes nothing to the settings key', async () => {
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().themePreference).toBe('light');
+    expect(localStorage.getItem(FIXTURE_KEYS.settings)).toBeNull();
+  });
+
+  it('a setter marks its field explicit', () => {
+    useSettingsStore.getState().setClockFormat('24h');
+    expect(useSettingsStore.getState().explicit).toEqual({ clockFormat: true });
+  });
+
+  it('v160 settings fixture migrates once with a backup key and a second rehydrate does not write', async () => {
+    seedPersisted(FIXTURE_KEYS.settings, V160_SETTINGS, 0);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject({ themePreference: 'dark', language: 'fr-CA', explicit: { themePreference: true, language: true } });
+    expect(localStorage.getItem(`travel-toolkit-backup-v1.6:${FIXTURE_KEYS.settings}`)).not.toBeNull();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    await useSettingsStore.persist.rehydrate();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('legacy trip theme is adopted when settings exist without a theme', async () => {
+    seedPersisted(FIXTURE_KEYS.trip, LEGACY_TRIP_THEME_ONLY, 0);
+    seedPersisted(FIXTURE_KEYS.settings, { language: 'en' }, 0);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject({ themePreference: 'dark', explicit: { themePreference: true } });
+  });
+
+  it('legacy trip theme is adopted when the settings key is absent', async () => {
+    seedPersisted(FIXTURE_KEYS.trip, LEGACY_TRIP_THEME_ONLY, 0);
+    localStorage.removeItem(FIXTURE_KEYS.settings);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState()).toMatchObject({ themePreference: 'dark', explicit: { themePreference: true } });
+  });
+
+  it('explicit marks only values that differ from the default', async () => {
+    seedPersisted(FIXTURE_KEYS.settings, { themePreference: 'light', exportSchema: 'three-sheet', preferredCurrency: 'EUR' }, 0);
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().explicit).toEqual({ preferredCurrency: true });
   });
 
   it('persists valid preferences and safely falls back for missing or invalid values', async () => {

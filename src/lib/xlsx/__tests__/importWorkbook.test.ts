@@ -55,6 +55,16 @@ describe('Schema detection — three-sheet', () => {
   });
 });
 
+describe('import warning contract', () => {
+  it('import still returns identical warnings for a valid workbook', async () => {
+    const wb = buildSingleSheet(makeExportable(), XLSX);
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const result = await importWorkbook({ arrayBuffer: async () => bytes } as File);
+
+    expect(result.warnings).toEqual([]);
+  });
+});
+
 describe('locale-independent spreadsheet interchange', () => {
   it('round-trips both schemas while French is active and keeps stable English schema labels', async () => {
     await activateLanguage('fr-CA');

@@ -1,7 +1,7 @@
 import { useReducer } from 'react';
 
 /** A slot source records the trip it held when picking began, so a changed slot is never copied. */
-export type PickSource = 'live' | { slotIndex: number; tripId: string };
+export type PickSource = 'live' | { slotIndex: number; tripId: string; uuid?: string };
 export type PickPurpose = 'save' | 'copy';
 
 export type PanelMode =

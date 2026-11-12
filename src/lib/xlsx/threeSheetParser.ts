@@ -1,6 +1,6 @@
 import type { Couple, CostEntry, ExchangeRate, NonPayingTraveller, SplitType } from '@/store/types';
 import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
-import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY, SHEET_STOPS } from './constants';
+import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY, SHEET_STOPS, META_LABELS } from './constants';
 
 /**
  * Parse a three-sheet (v2) workbook into an ExportableSnapshot.
@@ -60,6 +60,10 @@ export function parseThreeSheet(
   const extraCurrencies = meta['Extra Currencies']
     ? meta['Extra Currencies'].split(',').map((s) => s.trim()).filter(Boolean)
     : [];
+  const rawMeta: NonNullable<RawImport['rawMeta']> = {};
+  for (const label of META_LABELS) {
+    if (label in meta) rawMeta[label] = meta[label]!;
+  }
 
   // Exchange rates from summary sheet
   const exchangeRates: Partial<ExchangeRate>[] = [];
@@ -157,6 +161,8 @@ export function parseThreeSheet(
   }
 
   return {
+    schemaVersion: Number(meta['schema']),
+    rawMeta,
     tripId,
     tripName,
     globalMarkup,

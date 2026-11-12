@@ -51,7 +51,8 @@ describe('SlotDetailsDrawer', () => {
   });
 
   it('shows the trip facts', () => {
-    const { drawer } = renderDrawer(readyView());
+    const slot = makeSlot({ schemaVersion: 1 });
+    const { drawer } = renderDrawer(readyView(slot), slot);
     fireEvent.click(drawer.getByRole('tab', { name: 'Trip' }));
     const panel = within(drawer.getByRole('tabpanel', { name: 'Trip' }));
     expect(panel.getByText('Oct 8 – 21, 2026 · 13 nights')).toBeInTheDocument();
@@ -64,7 +65,7 @@ describe('SlotDetailsDrawer', () => {
 
   it.each([
     ['rates', { exchangeRates: [] }, {}, 'An exchange rate is missing for one of the currencies used.'],
-    ['schema', {}, { schemaVersion: 2 }, 'This slot uses a different save format.'],
+    ['schema', {}, { schemaVersion: 99 }, 'This slot uses a different save format.'],
     ['invalid', { costs: [null as never] }, {}, 'This slot’s data could not be read.'],
   ])('shows "Total unavailable" and no numbers when %s', (_reason, data, overrides, reasonText) => {
     const slot = makeSlot(overrides, data);

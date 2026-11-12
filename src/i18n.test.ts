@@ -45,6 +45,15 @@ describe('site language activation', () => {
     expect(i18n.t('daysUntilTrip', { count: 2 })).toBe('jours avant votre voyage');
   });
 
+  it('does not mark startup language activation explicit, while the default call does', async () => {
+    useSettingsStore.getState().setLanguage('en');
+    useSettingsStore.setState({ explicit: {} });
+    await activateLanguage('fr-CA', undefined, 'startup');
+    expect(useSettingsStore.getState().explicit.language).toBeUndefined();
+    await activateLanguage('en');
+    expect(useSettingsStore.getState().explicit.language).toBe(true);
+  });
+
   it('loads French (France) as a separate preview locale with its own wording and typography', async () => {
     await expect(activateLanguage('fr-FR')).resolves.toBe(true);
     expect(i18n.resolvedLanguage).toBe('fr-FR');

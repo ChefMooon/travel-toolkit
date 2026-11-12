@@ -6,8 +6,6 @@ export const SHEET_STOPS = 'Stops';
 
 // ── Single-sheet fixed cell positions ──
 export const SS_SUMMARY_LABEL = 'A1';
-export const SS_SCHEMA_ROW = 2; // A2: "schema", B2: version
-export const SS_TRIP_ID_ROW = 3;
 export const SS_TRIP_NAME_ROW = 4;
 export const SS_GLOBAL_MARKUP_ROW = 5;
 export const SS_REGION_ROW = 6;
@@ -28,7 +26,9 @@ export const SS_COST_HEADER_ROW = 0; // row 1 (0-indexed)
 
 export const SS_PARTY_START_ROW = 9; // row 10 (0-indexed), header at row 10, data from row 11
 
-export const SS_EXCHANGE_RATE_LABEL_ROW = 8; // row 9 (0-indexed) — after party if short list, or on right side
+export const SS_META_FIRST_ROW = 10; // row 11 (0-indexed)
+export const SS_META_LAST_SCAN_ROW = 40;
+export const META_LABELS = ['Trip UUID','Created At','Updated At','Revision','Document Schema','Forked From','Rates Fetched At','Rates Source','Rates As Of'] as const;
 
 // ── Cost ledger column headers (shared by both schemas) ──
 export const COST_HEADERS = [
@@ -58,16 +58,6 @@ export const PARTY_COUPLE_HEADERS = [
 export const PARTY_NPT_HEADERS = [
   'Label',
   'Parent Group',
-] as const;
-
-// ── Summary metadata keys (three-sheet schema) ──
-export const SUMMARY_KEYS = [
-  'schema',
-  'tripId',
-  'tripName',
-  'globalMarkup',
-  'region',
-  'targetCurrency',
 ] as const;
 
 // ── Exchange rate headers ──

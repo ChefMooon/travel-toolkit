@@ -424,10 +424,10 @@ describe('CostSummary', () => {
       { currency: 'EUR', rateToUSD: 0.8 },
     ];
     mockStoreState.targetCurrency = 'EUR';
-    mockStoreState.hydrateExchangeRates.mockImplementationOnce((rates: Record<string, number>) => {
+    mockStoreState.hydrateExchangeRates.mockImplementationOnce((refresh: { rates: Record<string, number> }) => {
       mockStoreState.exchangeRates = [
         ...mockStoreState.exchangeRates,
-        { currency: 'JPY', rateToUSD: 1 / rates.JPY! },
+        { currency: 'JPY', rateToUSD: 1 / refresh.rates.JPY! },
       ];
     });
     (useTripRates as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -438,7 +438,7 @@ describe('CostSummary', () => {
     });
 
     const { rerender } = render(<CostSummary />);
-    await waitFor(() => expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith({ EUR: 0.8, JPY: 150 }));
+    await waitFor(() => expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith(expect.objectContaining({ rates: { EUR: 0.8, JPY: 150 } })));
     rerender(<CostSummary />);
 
     expect(useTripRates).toHaveBeenCalledWith(expect.arrayContaining(['JPY']));
@@ -454,7 +454,14 @@ describe('CostSummary', () => {
       refetch: vi.fn(),
     });
     render(<CostSummary />);
-    expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith(rates);
+    expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith(expect.objectContaining({ rates }));
+  });
+
+  it('passes the whole query data to hydrateExchangeRates', async () => {
+    const data = { rates: { EUR: 0.91 }, updatedAt: '2026-03-26', fetchedAt: '2026-03-27T12:00:00.000Z' };
+    (useTripRates as ReturnType<typeof vi.fn>).mockReturnValue({ isPending: false, isError: false, data, refetch: vi.fn() });
+    render(<CostSummary />);
+    await waitFor(() => expect(mockStoreState.hydrateExchangeRates).toHaveBeenCalledWith(data));
   });
 
   it('FE-SUM-007 loading indicator renders while useTripRates is pending', () => {

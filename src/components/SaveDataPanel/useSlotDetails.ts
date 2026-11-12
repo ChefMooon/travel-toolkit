@@ -42,7 +42,7 @@ export function setScheduleCompute(next: ScheduleCompute | null) {
 const cache = new Map<string, SlotDetailsResult>();
 
 export function slotDetailsKey(slot: SaveSlot): string {
-  return `${slot.tripId}:${slot.savedAt}`;
+  return `${slot.data.meta?.uuid ?? slot.tripId}:${slot.savedAt}`;
 }
 
 export function clearSlotDetailsCache() {

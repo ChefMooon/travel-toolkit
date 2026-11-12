@@ -1,5 +1,7 @@
 import type { ImportResult, RawImport } from './types';
 import { SHEET_SUMMARY, SHEET_COSTS, SHEET_PARTY } from './constants';
+import { XLSX_SCHEMA_VERSION } from './types';
+import { reportDataIssues } from '@/lib/dataIssues';
 import { validateImportedSnapshot } from './validate';
 
 /**
@@ -42,6 +44,13 @@ export async function importWorkbook(file: File): Promise<ImportResult> {
     }
     const { parseSingleSheet } = await import('./singleSheetParser');
     raw = parseSingleSheet(firstSheet, XLSX);
+  }
+
+  const rawSchema = raw.schemaVersion;
+  const schemaVersion = typeof rawSchema === 'number' && Number.isFinite(rawSchema) && rawSchema >= 1 ? rawSchema : 1;
+  if (schemaVersion > XLSX_SCHEMA_VERSION) {
+    warnings.push(`Workbook schema ${schemaVersion} is newer than supported (${XLSX_SCHEMA_VERSION}); imported best-effort.`);
+    reportDataIssues('xlsx-import', [{ code: 'xlsx-schema-newer', path: 'schema', action: 'repaired', detail: String(schemaVersion) }]);
   }
 
   const stats = { droppedLinkCount: 0 };

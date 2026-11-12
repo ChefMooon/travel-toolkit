@@ -1,6 +1,6 @@
 import { buildSummary, getTripTotal, roundHalfUp, splitCost } from '@/lib/calculations';
 import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
-import { COST_ENTRY_TYPES, SAVE_SLOT_SCHEMA_VERSION, type Region, type SaveSlot } from '@/store/types';
+import { COST_ENTRY_TYPES, isReadableSlotSchema, TRIP_DOC_SCHEMA_VERSION, type Region, type SaveSlot } from '@/store/types';
 
 export type SlotUnavailableReason = 'schema' | 'rates' | 'invalid' | 'empty';
 
@@ -69,7 +69,7 @@ function nightsBetween(start: string | null, end: string | null): number | null 
  * number (buildSummary + getTripTotal) so the two always agree.
  */
 export function computeSlotDetails(slot: SaveSlot): SlotDetailsResult {
-  if (slot.schemaVersion !== SAVE_SLOT_SCHEMA_VERSION) return { unavailable: 'schema' };
+  if (!isReadableSlotSchema(slot.schemaVersion) || (slot.data?.meta?.schemaVersion ?? 0) > TRIP_DOC_SCHEMA_VERSION) return { unavailable: 'schema' };
   try {
     const d = slot.data;
     // Nothing to total (no groups, or no costs yet) is not a missing rate; a zero total with no

@@ -29,6 +29,7 @@ export async function exportWorkbook(
     targetCurrency: snapshot.targetCurrency,
     tripStartDate: snapshot.tripStartDate ?? '',
     tripEndDate: snapshot.tripEndDate ?? '',
+    meta: snapshot.meta,
   };
 
   let wb: import('xlsx').WorkBook;
