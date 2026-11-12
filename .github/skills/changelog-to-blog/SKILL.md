@@ -26,17 +26,17 @@ a release announcement, release notes, or a changelog blog post.
 2. Review the existing Markdown files in `src/content/blog/` for tone and
    check that a post for this version does not already exist. Do not overwrite
    an existing post; ask whether to update it or use another filename.
-3. Write for Travel Toolkit users in plain, approachable language. Lead with
-   the most useful change and explain what readers can do or notice, where to
-   find it when known, and why it helps. Group related changes and give major
-   features room for a short explanation or practical example. Avoid generic
-   claims about polish or consistency when a concrete change can be described.
-   Omit internal implementation details and do not copy changelog bullets
-   verbatim. The changelog defines the release scope; consult the relevant UI or
-   documentation for factual context when needed, but do not invent behavior,
-   benefits, or release claims that the available evidence does not support.
-   Briefly group minor refinements or omit them when they add little for readers.
-   Follow the Writing Style rules below.
+3. Write for travel agents and everyday travelers in plain, approachable
+   language. Lead with the most useful change and explain what readers can do
+   or notice, where to find it when known, and why it helps. Group related
+   changes and give major features room for a short explanation or practical
+   example. Avoid generic claims about polish or consistency when a concrete
+   change can be described. Omit internal implementation details and do not
+   copy changelog bullets verbatim. The changelog defines the release scope;
+   consult the relevant UI or documentation for factual context when needed,
+   but do not invent behavior, benefits, or release claims that the available
+   evidence does not support. Briefly group minor refinements or omit them when
+   they add little for readers. Follow the Writing Style rules below.
 4. Create a Markdown file in `src/content/blog/` named
    `YYYY-MM-DD-travel-toolkit-MAJOR-MINOR-PATCH-release-notes.md`, using the
    release date from the changelog and replacing the version dots with hyphens
@@ -88,6 +88,13 @@ a release announcement, release notes, or a changelog blog post.
 Posts should read like a person describing what shipped, not marketing copy.
 Apply these rules when drafting and again when reviewing before saving:
 
+- Use vocabulary familiar to travel agents and everyday travelers, not
+  developers or designers. Avoid jargon such as "modal", "component", "portal",
+  "state", or "persistence". Describe what readers see or do instead (for
+  example, say "confirmation window" rather than "modal", or "saved trip
+  details" rather than "persisted data"). Use a product term only when it
+  appears in the interface and readers need it to find a feature; explain
+  unfamiliar terms briefly.
 - Open with one or two sentences stating what shipped. Do not open with filler
   such as "more ways to use the app" or "easier to recognize at a glance".
 - State behavior plainly and concretely. Prefer "the app picks the matching
