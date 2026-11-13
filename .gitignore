@@ -14,3 +14,7 @@ __unconfig*
 todos.json
 .github/copilot/
 .claude/
+
+# Playwright CLI output
+.playwright-cli/
+screenshots/
