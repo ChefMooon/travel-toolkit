@@ -546,7 +546,7 @@ Logo:
 
 App icons and browser chrome:
 - `public/favicon.svg` and the 192/512 PNG app icons use the stamp mark; separate maskable 192/512 PNGs are declared with `purpose: "maskable"` in `manifest.json` (the standard icons use `purpose: "any"`)
-- `public/apple-touch-icon.png` is linked from `index.html`
+- `public/brand/apple-touch-icon.png` is linked from `index.html`
 - `theme-color` is set per scheme: #F7F3EA (light) and #1A1918 (dark). The manifest `theme_color` and `background_color` are #F7F3EA
 
 Iconography:

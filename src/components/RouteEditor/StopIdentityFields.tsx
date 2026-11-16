@@ -137,7 +137,7 @@ export default function StopIdentityFields({ idPrefix, label, code, onChange, on
             loadIndex();
           }}
           onBlur={() => {
-            closeTimer.current = globalThis.setTimeout(() => { if (mounted.current) close(); }, 100);
+            closeTimer.current = window.setTimeout(() => { if (mounted.current) close(); }, 100);
           }}
           onKeyDown={handleLabelKeyDown}
         />
