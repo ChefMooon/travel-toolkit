@@ -46,8 +46,7 @@ docs/
   ARCHITECTURE.md       Technical architecture reference
   CONTENT-AND-STRUCTURE.md Blog content and project structure guidance
   Travel Toolkit PRD.md Product requirements document
-  SITE-DESIGN-SPEC.md   UI and design system reference
-  STYLE-GUIDE.md        Recurring CSS patterns and tool-card styling
+  DESIGN.md             UI and design system reference, including recurring CSS patterns
 ```
 
-For route responsibilities and runtime behavior, see [Architecture](ARCHITECTURE.md). For visual design and recurring CSS patterns, see the [Site Design Specification](SITE-DESIGN-SPEC.md) and [Style Guide](STYLE-GUIDE.md).
+For route responsibilities and runtime behavior, see [Architecture](ARCHITECTURE.md). For visual design and recurring CSS patterns, see the [Design document](DESIGN.md).

@@ -2,15 +2,15 @@
 
 ## Overview
 
-Travel Toolkit is a travel-focused web app built as a set of routed tools under one shared TanStack Start shell. The current app includes a trip cost splitter, a currency converter, a timezone tracker, and a destination forecast tool. Persistent client state is stored locally with Zustand where appropriate, while async feature data is handled through TanStack Query.
+Travel Toolkit is a travel-focused web app built as a set of routed tools under one shared TanStack Router shell. The current app includes a trip cost splitter, a currency converter, a timezone tracker, and a destination forecast tool. Persistent client state is stored locally with Zustand where appropriate, while async feature data is handled through TanStack Query.
 
 ## Runtime Model
 
-- **Framework**: TanStack Start with React and file-based routing
+- **Framework**: React with TanStack Router (file-based routing) on Vite, built as a single-page application (SPA)
 - **Shared shell**: The root route provides the HTML document, theme bootstrap script, navigation, toast viewport, and route outlet
 - **Async data**: TanStack Query manages remote and query-backed feature data
 - **Client state**: Zustand stores persist trip data, timezone configuration, and currency converter preferences to `localStorage`
-- **Deployment target**: Cloudflare Workers using the TanStack Start server entry
+- **Deployment target**: Cloudflare Pages, serving the static `dist/` output as an SPA
 
 The app has no project-owned backend or database. Some features fetch third-party data directly from the client, while others use in-repo datasets.
 
@@ -197,23 +197,9 @@ The repo uses Vitest and React Testing Library for unit, component, and integrat
 
 ## Deployment
 
-Travel Toolkit is deployed to Cloudflare Workers through the TanStack Start server entry configured in `wrangler.toml`:
+Travel Toolkit is a static SPA deployed to Cloudflare Pages. A push to `main` triggers an automatic build and deploy. There is no server runtime. See `docs/HOW-TO-DEPLOY.md`.
 
-```toml
-name = "travel-toolkit"
-compatibility_date = "2025-09-02"
-compatibility_flags = ["nodejs_compat"]
-main = "@tanstack/react-start/server-entry"
-```
-
-`vite.config.ts` enables the Cloudflare Vite plugin in SSR mode alongside the TanStack Start plugin. The build produces separate client and server outputs under `dist/client` and `dist/server`.
-
-Build and deploy:
-
-```sh
-npm run build
-wrangler deploy
-```
+`npm run build` runs `tsc -b`, `vite build`, then `scripts/prerender.mjs`, which writes one static HTML file per route plus `sitemap.xml` and `llms.txt` into `dist/` for SEO. `wrangler.toml` serves `./dist` with `not_found_handling = "single-page-application"`, so unknown paths fall back to the SPA shell.
 
 ## Architecture Boundaries
 
