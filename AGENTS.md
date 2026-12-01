@@ -33,6 +33,14 @@ Run before finishing a change:
 - `npm run brand:check` (when touching icons)
 - `npm run build` (typecheck, build and prerender)
 
+## Deployment
+
+- Pushing to `main` triggers an automatic production deploy.
+- Never push, merge to `main`, or tag without the owner's explicit instruction.
+- Local commits on `main` are fine until pushed.
+- Use `dev` as the working branch.
+- See the [deployment guide](docs/HOW-TO-DEPLOY.md).
+
 ## Documentation
 
 - [Vision](VISION.md): what the project is and refuses; rarely changes
