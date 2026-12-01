@@ -2,6 +2,8 @@
 
 Travel Toolkit brings six travel planning utilities together in a static web app built with Vite, React, and TanStack Router. It runs without an account and is deployed on Cloudflare Pages.
 
+> **AI disclosure:** This software was built with AI assistance under human design and review. Found a problem? Please report it.
+
 ## Features
 
 - **Trip Cost** — plan destinations, split shared, subset, or individual expenses, apply markup, and review totals in a selected trip currency. Rates are fetched with manual overrides available; trips can be saved and exported or imported as workbooks.
