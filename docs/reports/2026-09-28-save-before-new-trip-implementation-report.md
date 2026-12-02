@@ -13,7 +13,7 @@ failure, and cancel a pending reset if Load or Import replaces the workspace.
 
 The persisted save-slot schema, slot limit, import/export formats, and inactive
 `Topbar` route were unchanged. The implementation plan is
-[save-before-new-trip-plan.md](../plans/save-before-new-trip/save-before-new-trip-plan.md).
+[save-before-new-trip-plan.md](../archive/plans/save-before-new-trip/save-before-new-trip-plan.md).
 
 ## Plan and Execution
 
@@ -100,4 +100,4 @@ actions. Keyboard checks used Tab navigation.
 All three planned phases are complete. Focused component and store tests,
 typecheck, production build, and desktop/mobile browser checks passed. The plan
 status and phase handoffs are recorded in
-[save-before-new-trip-plan.md](../plans/save-before-new-trip/save-before-new-trip-plan.md).
+[save-before-new-trip-plan.md](../archive/plans/save-before-new-trip/save-before-new-trip-plan.md).

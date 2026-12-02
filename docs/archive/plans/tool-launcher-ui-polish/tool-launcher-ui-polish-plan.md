@@ -31,12 +31,12 @@ last_updated: 2026-09-30
 
 ### 2. Technical Constraints & Architecture
 
-- The landing route in [src/routes/index.tsx](../../../src/routes/index.tsx) and the top-bar [GridPanel](../../../src/components/GridPanel/GridPanel.tsx) both render icons from shared [tool metadata](../../../src/lib/tools.ts). [src/lib/routeTitles.ts](../../../src/lib/routeTitles.ts) also consumes `TOOLS`, but only uses each tool's route and label; preserve that behavior.
-- [lucide-react](../../../package.json) is already installed. Use Lucide React components for all four tool icons; do not add a dependency or investigate/create custom SVGs in this work.
-- The shared [tool metadata](../../../src/lib/tools.ts) currently stores icon paths as strings. Replace that field with a typed Lucide icon component reference and render it from both launcher consumers.
-- [src/index.css](../../../src/index.css) owns both launchers' styling. Its `--tool-icon-filter` token is also used by the save-panel icon, so any new launcher icon colors or transitions must not unintentionally change that unrelated control.
+- The landing route in [src/routes/index.tsx](../../../../src/routes/index.tsx) and the top-bar [GridPanel](../../../../src/components/GridPanel/GridPanel.tsx) both render icons from shared [tool metadata](../../../../src/lib/tools.ts). [src/lib/routeTitles.ts](../../../../src/lib/routeTitles.ts) also consumes `TOOLS`, but only uses each tool's route and label; preserve that behavior.
+- [lucide-react](../../../../package.json) is already installed. Use Lucide React components for all four tool icons; do not add a dependency or investigate/create custom SVGs in this work.
+- The shared [tool metadata](../../../../src/lib/tools.ts) currently stores icon paths as strings. Replace that field with a typed Lucide icon component reference and render it from both launcher consumers.
+- [src/index.css](../../../../src/index.css) owns both launchers' styling. Its `--tool-icon-filter` token is also used by the save-panel icon, so any new launcher icon colors or transitions must not unintentionally change that unrelated control.
 - [docs/SITE-DESIGN-SPEC.md](../../SITE-DESIGN-SPEC.md) defines the existing palette, launcher layout, theme behavior, focus token, WCAG 2.1 AA target, and 44px touch-target baseline. Reuse those conventions and update this source of truth with any new icon or interaction rules.
-- No reduced-motion rule exists under `src/`; add a launcher-specific rule in [src/index.css](../../../src/index.css) to suppress or minimize launcher transforms and transitions.
+- No reduced-motion rule exists under `src/`; add a launcher-specific rule in [src/index.css](../../../../src/index.css) to suppress or minimize launcher transforms and transitions.
 - Keep icons decorative to assistive technology, preserve the existing full-card link targets, and keep motion subtle and non-blocking.
 
 ### 3. Assumptions, Risks, and Decisions
@@ -55,8 +55,8 @@ last_updated: 2026-09-30
 
 ### Tasks
 
-- [x] Replace the string-valued `icon` field in [src/lib/tools.ts](../../../src/lib/tools.ts) with a typed Lucide icon component reference and map each tool to an appropriate Lucide icon. Preserve routes, labels, descriptions, and route-title behavior.
-- [x] Update [src/routes/index.tsx](../../../src/routes/index.tsx) and [src/components/GridPanel/GridPanel.tsx](../../../src/components/GridPanel/GridPanel.tsx) to render the shared Lucide component instead of an `<img>` path.
+- [x] Replace the string-valued `icon` field in [src/lib/tools.ts](../../../../src/lib/tools.ts) with a typed Lucide icon component reference and map each tool to an appropriate Lucide icon. Preserve routes, labels, descriptions, and route-title behavior.
+- [x] Update [src/routes/index.tsx](../../../../src/routes/index.tsx) and [src/components/GridPanel/GridPanel.tsx](../../../../src/components/GridPanel/GridPanel.tsx) to render the shared Lucide component instead of an `<img>` path.
 - [x] Use consistent icon stroke weight and theme-aware `currentColor` styling at sizes appropriate to each launcher. Keep icons decorative to assistive technology.
 - [x] Refine the landing cards' resting appearance with restrained surface separation and a consistent, subtle icon treatment. Keep card sizing, centered layout, and text wrapping stable.
 - [x] Add a whole-card hover treatment to the landing cards and adapt the GridPanel hover state for consistency. Use a small lift and clearer elevation/border feedback so the icon and text move together; do not animate the text independently.
@@ -77,7 +77,7 @@ last_updated: 2026-09-30
 
 *Verify each item against the actual diff before claiming this phase complete. Do not mark the phase COMPLETED if any item fails.*
 
-- [x] **Required Files:** Updated [src/lib/tools.ts](../../../src/lib/tools.ts), [src/routes/index.tsx](../../../src/routes/index.tsx), [src/components/GridPanel/GridPanel.tsx](../../../src/components/GridPanel/GridPanel.tsx), and [src/index.css](../../../src/index.css). No files under `public/` were modified.
+- [x] **Required Files:** Updated [src/lib/tools.ts](../../../../src/lib/tools.ts), [src/routes/index.tsx](../../../../src/routes/index.tsx), [src/components/GridPanel/GridPanel.tsx](../../../../src/components/GridPanel/GridPanel.tsx), and [src/index.css](../../../../src/index.css). No files under `public/` were modified.
 - [x] **Boundaries:** Tool routes, title generation, descriptions, page content, tool functionality, and unrelated uses of `--tool-icon-filter` are unchanged. No dependency was added and no custom SVGs were investigated or created.
 - [x] **Legacy Code Removed:** Replaced icon-path fields and `<img src={tool.icon}>` usage from both launcher consumers. Existing public SVG assets remain untouched.
 - [x] **Acceptance Checks:** Shared icon treatment appears in both launchers; build passed and existing route/label/description outputs were confirmed in the browser.
@@ -110,8 +110,8 @@ last_updated: 2026-09-30
 
 ### Tasks
 
-- [x] Add a focused landing-route test at [src/routes/index.test.tsx](../../../src/routes/index.test.tsx) for the four accessible links, existing destinations, and decorative icon semantics.
-- [x] Extend [src/components/GridPanel/GridPanel.test.tsx](../../../src/components/GridPanel/GridPanel.test.tsx) to verify the updated tool icon rendering while retaining its existing route and close behavior checks.
+- [x] Add a focused landing-route test at [src/routes/index.test.tsx](../../../../src/routes/index.test.tsx) for the four accessible links, existing destinations, and decorative icon semantics.
+- [x] Extend [src/components/GridPanel/GridPanel.test.tsx](../../../../src/components/GridPanel/GridPanel.test.tsx) to verify the updated tool icon rendering while retaining its existing route and close behavior checks.
 - [x] Update [docs/SITE-DESIGN-SPEC.md](../../SITE-DESIGN-SPEC.md) with the Lucide launcher icon approach, sizing/weight guidance, and hover, focus, active, and reduced-motion behavior. Replace the obsolete SVG filename mapping and update the design-spec version history.
 - [x] Run the focused tests with `npm test -- --run src/routes/index.test.tsx src/components/GridPanel/GridPanel.test.tsx src/lib/routeTitles.test.ts` and run `npm run build`.
 - [x] Verify in a browser at desktop and narrow/mobile widths, in light and dark themes, using mouse hover, keyboard Tab focus, touch/active interaction, and reduced-motion settings.
@@ -130,7 +130,7 @@ last_updated: 2026-09-30
 
 *Verify each item against the actual diff before claiming this phase complete. Do not mark the phase COMPLETED if any item fails.*
 
-- [x] **Required Files:** Added [src/routes/index.test.tsx](../../../src/routes/index.test.tsx); updated [src/components/GridPanel/GridPanel.test.tsx](../../../src/components/GridPanel/GridPanel.test.tsx) and [docs/SITE-DESIGN-SPEC.md](../../SITE-DESIGN-SPEC.md).
+- [x] **Required Files:** Added [src/routes/index.test.tsx](../../../../src/routes/index.test.tsx); updated [src/components/GridPanel/GridPanel.test.tsx](../../../../src/components/GridPanel/GridPanel.test.tsx) and [docs/SITE-DESIGN-SPEC.md](../../SITE-DESIGN-SPEC.md).
 - [x] **Boundaries:** Documentation changes are limited to the existing design specification; no second design guide or unrelated documentation was added or changed.
 - [x] **Legacy Code Removed:** Obsolete launcher SVG mappings were removed from the design specification; existing SVG asset files remain untouched.
 - [x] **Acceptance Checks:** Both listed automated commands passed, and the stated manual checks were completed.

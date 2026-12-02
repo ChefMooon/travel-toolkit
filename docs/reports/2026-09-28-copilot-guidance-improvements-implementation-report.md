@@ -40,7 +40,7 @@ The orchestrator implemented and validated Phase 1, and coordinated Phase 3. `ge
 
 - Reviewed changed guidance and documentation against the root bridge, analytics helper, forecast attribution/disclaimer, currency implementation, stores, hooks, tests, and canonical API reference.
 - Corrected a duplicate Vitest import found by typecheck/build; the final runs passed.
-- Recorded final plan status and acceptance evidence in `docs/plans/copilot-guidance-improvements/copilot-guidance-improvements-plan.md`.
+- Recorded final plan status and acceptance evidence in `docs/archive/plans/copilot-guidance-improvements/copilot-guidance-improvements-plan.md`.
 
 ## Validation
 

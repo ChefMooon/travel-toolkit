@@ -35,22 +35,22 @@ last_updated: 2026-09-28
 ### 2. Technical Constraints & Architecture
 
 - The active Trip Cost route renders `TripToolbar` through
-  [`TripCostPage.tsx`](../../../src/features/trip/TripCostPage.tsx). The shared
-  root renders `Navbar`; [`Topbar.tsx`](../../../src/components/Topbar/Topbar.tsx)
+  [`TripCostPage.tsx`](../../../../src/features/trip/TripCostPage.tsx). The shared
+  root renders `Navbar`; [`Topbar.tsx`](../../../../src/components/Topbar/Topbar.tsx)
   is not used by this route and is outside this plan's implementation scope.
-- [`TripToolbar.tsx`](../../../src/components/TripToolbar/TripToolbar.tsx)
+- [`TripToolbar.tsx`](../../../../src/components/TripToolbar/TripToolbar.tsx)
   currently opens a destructive confirmation. Its **Update Save & Start Fresh**
   action is conditional on a related older save and writes directly to that
   slot; there is no save path in the dialog for a trip without that matching
   older save.
-- [`SaveDataPanel.tsx`](../../../src/components/SaveDataPanel/SaveDataPanel.tsx)
+- [`SaveDataPanel.tsx`](../../../../src/components/SaveDataPanel/SaveDataPanel.tsx)
   already supports saving to empty slots, confirming overwrites, and managing
   saved trips. Reuse it rather than building duplicate slot-selection or
   overwrite logic.
-- [`saveSlotStore.ts`](../../../src/store/saveSlotStore.ts) returns a success
+- [`saveSlotStore.ts`](../../../../src/store/saveSlotStore.ts) returns a success
   value from `saveToSlot` and rejects duplicate trip IDs. Only a successful
   save of the intended active trip may trigger the reset.
-- [`tripStore.ts`](../../../src/store/tripStore.ts) resets the active trip and
+- [`tripStore.ts`](../../../../src/store/tripStore.ts) resets the active trip and
   generates a new trip ID. Keep that reset behind the existing explicit
   confirmation or the successful save completion.
 - [`SITE-DESIGN-SPEC.md`](../../../docs/SITE-DESIGN-SPEC.md) currently
@@ -99,7 +99,7 @@ last_updated: 2026-09-28
 ### Tasks
 
 - [x] Add a typed, optional save-completion callback to
-  [`SaveDataPanel.tsx`](../../../src/components/SaveDataPanel/SaveDataPanel.tsx).
+  [`SaveDataPanel.tsx`](../../../../src/components/SaveDataPanel/SaveDataPanel.tsx).
   Call it only after `saveToSlot` succeeds, both for an empty slot and after an
   overwrite confirmation. Call it at most once for that save, and never after a
   rejected save or cancelled overwrite. Keep the existing regular-save
@@ -134,7 +134,7 @@ last_updated: 2026-09-28
 Do not mark the phase COMPLETED if any item fails.*
 
 - [x] **Required Files:** Modify
-  [`SaveDataPanel.tsx`](../../../src/components/SaveDataPanel/SaveDataPanel.tsx);
+  [`SaveDataPanel.tsx`](../../../../src/components/SaveDataPanel/SaveDataPanel.tsx);
   create
   `src/components/SaveDataPanel/SaveDataPanel.test.tsx`.
 - [x] **Boundaries:** Do not change the persisted save-slot schema, slot count,
@@ -176,7 +176,7 @@ Do not mark the phase COMPLETED if any item fails.*
 
 ### Tasks
 
-- [x] Update [`TripToolbar.tsx`](../../../src/components/TripToolbar/TripToolbar.tsx)
+- [x] Update [`TripToolbar.tsx`](../../../../src/components/TripToolbar/TripToolbar.tsx)
   so the New Trip dialog always shows **Save & Start New Trip**, regardless of
   whether a related save already exists. Explain that saving opens Save Data
   Slots; label the destructive alternative **Start Fresh Without Saving** and
@@ -202,7 +202,7 @@ Do not mark the phase COMPLETED if any item fails.*
   replacement; a later save attempt must not reset the replacement trip unless
   the user closes the manager and explicitly starts a new save-and-start flow.
 - [x] Update
-  [`TripToolbar.test.tsx`](../../../src/components/TripToolbar/TripToolbar.test.tsx)
+  [`TripToolbar.test.tsx`](../../../../src/components/TripToolbar/TripToolbar.test.tsx)
   for the always-visible save action, empty and occupied slots, overwrite
   confirmation, duplicate-ID rejection when choosing a nonmatching slot,
   cancelled/failed saves, manager dismissal, workspace
@@ -233,10 +233,10 @@ Do not mark the phase COMPLETED if any item fails.*
 Do not mark the phase COMPLETED if any item fails.*
 
 - [x] **Required Files:** Modify
-  [`TripToolbar.tsx`](../../../src/components/TripToolbar/TripToolbar.tsx) and
-  [`TripToolbar.test.tsx`](../../../src/components/TripToolbar/TripToolbar.test.tsx);
+  [`TripToolbar.tsx`](../../../../src/components/TripToolbar/TripToolbar.tsx) and
+  [`TripToolbar.test.tsx`](../../../../src/components/TripToolbar/TripToolbar.test.tsx);
   integrate the callback from Phase 1 in
-  [`SaveDataPanel.tsx`](../../../src/components/SaveDataPanel/SaveDataPanel.tsx).
+  [`SaveDataPanel.tsx`](../../../../src/components/SaveDataPanel/SaveDataPanel.tsx).
 - [x] **Boundaries:** Limit New Trip changes to the active `/trip` toolbar.
   Do not modify the inactive `Topbar` component, reset persistence behavior,
   or save-slot schema. Never reset on callback absence or save failure.
@@ -312,9 +312,9 @@ Do not mark the phase COMPLETED if any item fails.*
 
 - [x] **Required Files:** Update
   [`SITE-DESIGN-SPEC.md`](../../../docs/SITE-DESIGN-SPEC.md); retain and run
-  [`TripToolbar.test.tsx`](../../../src/components/TripToolbar/TripToolbar.test.tsx),
+  [`TripToolbar.test.tsx`](../../../../src/components/TripToolbar/TripToolbar.test.tsx),
   `src/components/SaveDataPanel/SaveDataPanel.test.tsx`, and
-  [`saveSlotStore.test.ts`](../../../src/store/saveSlotStore.test.ts).
+  [`saveSlotStore.test.ts`](../../../../src/store/saveSlotStore.test.ts).
 - [x] **Boundaries:** Documentation and verification must describe the
   implemented flow without introducing new product behavior or changing
   unrelated documentation.

@@ -8,7 +8,7 @@
 Improve keyboard and assistive-technology access to the Trip Cost page, clarify
 icon-only actions with the existing shared Tooltip, and preserve calculations,
 trip persistence, routing, and other routes. The implementation followed the
-[Trip Cost accessibility and tooltips plan](../plans/trip-cost-page-accessibility-tooltips/trip-cost-page-accessibility-tooltips-plan.md).
+[Trip Cost accessibility and tooltips plan](../archive/plans/trip-cost-page-accessibility-tooltips/trip-cost-page-accessibility-tooltips-plan.md).
 
 ## Plan and Execution
 
