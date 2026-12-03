@@ -394,6 +394,7 @@ Features:
 Markup behavior:
 - Uses global markup by default
 - Optional per-cost override with reset-to-global action
+- At widths up to 767px, editable text controls in the add and edit rows use a 16px minimum font size to avoid browser focus zoom; the viewport remains zoomable
 
 Validation on save (warning toast, no save):
 - Missing name
@@ -920,3 +921,4 @@ Definition of done for design-affecting changes:
 | 1.5 | Unreleased | Postcard theme restyle (next version): warm paper background with grain, new paper and rule tokens, perforated `ToolStamp` with postmark and per-tool `data-tool` colors, postcard landing cards and hero with flight path and world map (hero CTA removed), list-style tools popover marking the current tool, translucent header and mobile nav, stamp logo and app icons with maskable and apple-touch variants, and light/dark `theme-color`. Tool pages and the shared controls follow the same language: generic `.card` on `--card-paper` with a `--rule` border, a coral `--focus` ring, neutral `--text-3` border hover for buttons, inputs and dropdown triggers, `--hover-bg` option-row hover (initially `--surface-2`), and `--accent-soft` with `--topbar-accent` text for selected states. Follow-up: `--danger` darkened (light) / lightened (dark) for AA contrast with a new `--danger-fill`, new `--hover-bg` and `--control-*` tokens, a single global focus ring, a shared floating-panel surface, `ModalShell`, `SegmentedControl`, `ToolPage`/`ToolStatus`, and shared `Popover` helpers. |
 | 1.6 | Unreleased | Added the clearable text input rule (8.9.1): every free-text input shows an X clear button when it has a value. |
 | 1.7 | Unreleased | Merged `STYLE-GUIDE.md` into this document as Section 13 (Implementation Patterns) and renamed the document `DESIGN.md`. |
+| 1.8 | Unreleased | Edit-row text controls use a 16px minimum font size on narrow screens to avoid mobile focus zoom while keeping viewport zoom enabled. |

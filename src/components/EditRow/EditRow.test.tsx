@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import EditRow from '@/components/EditRow';
-import { getColorThemeValue, type Couple, type Region } from '@/store/types';
+import { getColorThemeValue, type Couple, type CostEntry, type Region } from '@/store/types';
 
 vi.mock('@/store/tripStore', () => ({
   useTripStore: vi.fn(),
@@ -124,6 +124,30 @@ describe('EditRow', () => {
       assignedCoupleIds: [],
       type: null,
     });
+  });
+
+  it('preserves the complete add-cost payload for the ledger to add without changing the amount', () => {
+    const { onSave } = renderEditRow({ defaultLocation: { kind: 'trip' } });
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Dinner' } });
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '123.45' } });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-03' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const expectedNewCost: Omit<CostEntry, 'id' | 'sortOrder'> = {
+      name: 'Dinner',
+      currency: 'EUR',
+      value: 123.45,
+      markupOverride: null,
+      splitType: 'shared',
+      assignedCoupleIds: [],
+      type: null,
+      location: { kind: 'trip' },
+      date: '2026-12-03',
+    };
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith(expectedNewCost);
+    expect(screen.getByLabelText('Amount')).toHaveAttribute('inputMode', 'decimal');
   });
 
   it('selects and clears a cost type in the editor before saving', () => {

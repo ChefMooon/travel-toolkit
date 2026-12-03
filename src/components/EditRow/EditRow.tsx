@@ -306,6 +306,7 @@ export default function EditRow({ initial, defaultCurrency, defaultLocation, cur
               className="ef-inp mono"
               step="0.01"
               min="0"
+              inputMode="decimal"
               aria-label={t('amount')}
               value={value}
               onChange={(e) => setValue(e.target.value)}

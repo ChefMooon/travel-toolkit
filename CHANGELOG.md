@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.1] - Unreleased
+
+### Fixed
+
+- Mobile Trip Cost add and edit controls now use a 16px minimum text size to avoid iOS focus zoom; the amount field requests a decimal keyboard.
+
 ## [1.6.0] - 2026-11-09
 
 ### Added

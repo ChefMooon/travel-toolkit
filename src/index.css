@@ -4365,14 +4365,29 @@ tr.edit-row td {
 @media (max-width: 767px) {
   .ef-inp {
     padding: 5px 8px;
-    font-size: 12px;
+    font-size: 16px;
   }
 }
 
 @media (max-width: 479px) {
   .ef-inp {
     padding: 4px 7px;
-    font-size: 11px;
+    font-size: 16px;
+  }
+}
+
+/* Keep text controls large enough to avoid mobile browser focus zoom. */
+@media (max-width: 767px) {
+  .edit-row .ef-inp,
+  .edit-row .shared-select.ef-select,
+  .edit-row .type-trigger-btn.type-picker-form-trigger,
+  .edit-row .segmented-field .segmented-option,
+  .edit-row .date-picker-control input,
+  .edit-row .markup-row label,
+  .edit-row .markup-reset-btn,
+  .edit-row .edit-acts .btn-save,
+  .edit-row .edit-acts .btn-cancel {
+    font-size: 16px;
   }
 }
 
