@@ -44,16 +44,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Refined tool layouts, navigation, and hover treatments to better match the postcard theme.
 - Improved action feedback, motion, trip totals, and export consistency across tools.
-
-### Fixed
-
-- Empty trips now appear as empty instead of being reported as missing an exchange rate.
-- Language loading now falls back to English when a translation stalls, preserves your saved language if a locale fails, and ignores tag extensions when detecting your browser region.
-
-## [Unreleased]
-
-### Changed
-
 - Danger text and borders now meet accessibility contrast in light and dark themes.
 - Option and row hover fills are stronger across dropdowns, popovers, the tools panel, and Forecast rows and suggestions.
 - Keyboard focus rings now use a single coral colour, including the couple button, except the tools panel and tool cards, which keep their per-tool colour.
@@ -65,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Empty trips now appear as empty instead of being reported as missing an exchange rate.
+- Language loading now falls back to English when a translation stalls, preserves your saved language if a locale fails, and ignores tag extensions when detecting your browser region.
 - Dialogs now lock background scrolling, and Escape closes only the top dialog when focus is inside it.
 
 ### Accessibility
