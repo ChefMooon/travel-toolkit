@@ -32,7 +32,7 @@ Run before finishing a change:
 - `npm run i18n:check` (when touching strings or languages)
 - `npm run brand:check` (when touching icons)
 - `npm run build` (typecheck, build and prerender)
-- `npm run capture:readme-screenshots` regenerates the README images; run it after a visible UI change.
+- `npm run capture:readme-screenshots` regenerates the light and dark pair used by the README picture block; run it after a visible UI change.
 
 ## Deployment
 

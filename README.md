@@ -4,7 +4,11 @@ Travel Toolkit brings six travel planning utilities together in a static web app
 
 > **AI disclosure:** This software was built with AI assistance under human design and review. Found a problem? Please report it.
 
-![Travel Toolkit home page](docs/images/home-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/home-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/images/home-light.png">
+  <img src="./docs/images/home-light.png" alt="Travel Toolkit home page">
+</picture>
 
 ## Features
 
