@@ -1,17 +1,17 @@
 ---
 title: "What's New in Travel Toolkit 1.6.1"
 publishedAt: "2026-12-07T17:20:55Z"
-summary: "Travel Toolkit 1.6.1 improves mobile Trip Cost text sizing and keeps installed app icons from cropping their artwork."
+summary: "Larger text when adding or editing trip costs on phones, and an app icon that is no longer cropped."
 tags:
   - changelog
 ---
 
-Travel Toolkit 1.6.1 fixes two small display issues on mobile and installed app devices.
+Travel Toolkit 1.6.1 makes adding and editing trip costs easier on phones. It also keeps the app icon on your home screen from being cropped.
 
-## Easier trip cost entry on mobile
+## Easier trip cost entry on phones
 
-The add and edit controls in Trip Cost now use at least 16px text on mobile. The amount field also opens a decimal keyboard, making it easier to enter trip costs.
+The add and edit fields in Trip Cost now use larger text on phones. This is meant to stop iPhones zooming in when you tap a field. The amount field also opens a decimal keyboard, so you can enter amounts that include cents.
 
-## Complete installed app icons
+## The app icon on your home screen
 
-Installed app icons now keep the artwork inside the maskable icon safe area. This prevents the icon from appearing cropped on devices that apply a mask.
+If you add Travel Toolkit to your home screen, the icon artwork now stays fully visible. Some phones round or shape home-screen icons, and the artwork now fits inside that shape.
