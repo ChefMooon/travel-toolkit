@@ -16,6 +16,8 @@ When `VISION.md` and `STRATEGY.md` exist, read them before planning or implement
 
 ### Release versioning
 
+To release a new version of the site, follow `.github/skills/release-site/SKILL.md`.
+
 After `update-changelog` saves a dated release entry, run these without asking, in order, and wait for each to finish (resolve any error or question first):
 
 1. `.github/skills/update-package-version/SKILL.md`: sync `package.json` and `package-lock.json` to the entry.

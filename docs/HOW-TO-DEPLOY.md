@@ -8,7 +8,7 @@ Travel Toolkit is a static single-page application (SPA). Every push to `main` b
 2. Merge to `main`. Cloudflare Pages detects the push, builds, and publishes.
 3. Check the deployment in the Cloudflare dashboard (Workers & Pages, then the project) and open the live site.
 
-For a versioned release, update the changelog first (`update-changelog` skill). That also syncs `package.json` and writes the release blog post, as described in `AGENTS.md`. Then merge to `main` as above.
+For a versioned release, update the changelog first (`update-changelog` skill). That also syncs `package.json` and writes the release blog post, as described in `AGENTS.md`. Then merge to `main` as above. Agents follow the [`release-site` skill](../.github/skills/release-site/SKILL.md), which releases from `dev` with a fast-forward instead of a pull request.
 
 ## Pages project settings
 
