@@ -1,7 +1,7 @@
 ---
 name: v1-6-1-patch
 type: orc-plan
-status: IN_REVIEW
+status: COMPLETED
 source_brainstorm: none
 planner: sonnet/medium
 implementer: codex gpt-6.1-terra medium
@@ -287,5 +287,9 @@ cost: stage=review harness=claude model=sonnet/medium time=58s usage=n/a
 ### 5. Fixes round 1 (2026-12-03)
 Owner approved all three findings. Sent to the same Codex implementer (dispatch ctx_3bbaca6c2f87). Result: done. (1) Changelog entry moved to a new top `## [1.6.1] - Unreleased` section (the file already had a misplaced pre-existing `## [Unreleased]` below 1.5.1; left untouched, flagged to the owner). (2) `.scratch/` added to .gitignore; 11 screenshots the report references copied to docs/reports/images/2026-12-03-v1-6-1/ (about 1.4 MB) and the report links updated. (3) CSS guard test now asserts 16px minimum for all nine mobile edit-row selectors. Checks: typecheck, focused tests (EditRow 22, fullRoundTrip 2), i18n:check, build all pass; lint not configured. Not re-reviewed.
 cost: stage=fixes harness=codex model=gpt-6.1-terra/medium time=n/a usage=n/a
+
+### 6. Closed (2026-12-11)
+Marked COMPLETED at the owner's request (relayed by Gina): done means built and committed. Committed (0575280), review fixes applied, 1.6.1 prepared (e82a69b).
+Open checks, carried to the release: Manual checks under "Manual checks (owner)": iOS Safari focus zoom and phone overflow, real Save as PDF, workbook round trip on real files. Safari and Firefox print are untested.
 
 <!-- run-log-end -->
