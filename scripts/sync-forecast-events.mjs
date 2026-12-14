@@ -80,15 +80,28 @@ export function quote(value) {
   return JSON.stringify(value);
 }
 
+export function normalizeHeaderName(value) {
+  return value.toLowerCase().replace(/[\s_-]/g, '');
+}
+
 export function findHeaderIndexes(rows) {
+  const canonicalHeaders = new Map(
+    REQUIRED_HEADERS.map((header) => [normalizeHeaderName(header), header]),
+  );
+
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
     const row = rows[rowIndex] ?? [];
     const indexes = new Map();
 
     for (let columnIndex = 0; columnIndex < row.length; columnIndex += 1) {
-      const header = row[columnIndex]?.trim();
-      if (header && REQUIRED_HEADERS.includes(header)) {
-        indexes.set(header, columnIndex);
+      const header = row[columnIndex]?.trim() ?? '';
+      const canonicalHeader = canonicalHeaders.get(normalizeHeaderName(header));
+      if (canonicalHeader) {
+        if (indexes.has(canonicalHeader)) {
+          console.warn(`::warning::Duplicate required header "${header}" in row ${rowIndex + 1}; using the first occurrence.`);
+          continue;
+        }
+        indexes.set(canonicalHeader, columnIndex);
       }
     }
 

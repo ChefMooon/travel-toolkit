@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   findHeaderIndexes,
@@ -26,13 +27,36 @@ function csvForRow(row, extraHeader = false) {
 }
 
 describe('sync-forecast-events', () => {
-  it('finds the header row by exact header names and ignores extra columns', () => {
-    const rows = parseCsv(`title\nignored\n${['extra', ...headers, 'other'].join(',')}\n`);
+  it('finds normalized header names and ignores extra columns', () => {
+    const normalizedHeaders = ['ID', 'Name', 'Location Key', 'Start Date', 'end_date', 'Year', 'Description', 'TYPE'];
+    const rows = parseCsv(`title\nignored\n${['extra', ...normalizedHeaders, 'other'].join(',')}\n`);
     const found = findHeaderIndexes(rows);
 
     expect(found.rowIndex).toBe(2);
     expect(found.indexes.get('id')).toBe(1);
     expect(found.indexes.get('type')).toBe(8);
+  });
+
+  it('uses the first duplicate required header and emits a warning', () => {
+    const rows = parseCsv(`ID,ID,Name,Location Key,Start Date,endDate,Year,Description,Type\n`);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const found = findHeaderIndexes(rows);
+
+    expect(found.indexes.get('id')).toBe(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('::warning::Duplicate required header'));
+    warn.mockRestore();
+  });
+
+  it('parses quoted commas, escaped quotes, quoted newlines, and CRLF line endings', () => {
+    const csv = 'id,name\r\ncomma,"Doe, Jane"\r\nquote,"A ""quoted"" name"\r\nnewline,"Line one\nLine two"\r\n';
+
+    expect(parseCsv(csv)).toEqual([
+      ['id', 'name'],
+      ['comma', 'Doe, Jane'],
+      ['quote', 'A "quoted" name'],
+      ['newline', 'Line one\nLine two'],
+    ]);
   });
 
   it('skips invalid dates and unknown types with GitHub Actions warnings', () => {
@@ -101,8 +125,10 @@ describe('sync-forecast-events', () => {
   });
 
   it('reproduces the checked-in forecastEvents.ts byte for byte from the CSV fixture', async () => {
-    const fixture = await readFile(path.join(process.cwd(), 'scripts', 'fixtures', 'forecast-events.csv'), 'utf8');
-    const current = await readFile(path.join(process.cwd(), 'src', 'features', 'forecast', 'forecastEvents.ts'), 'utf8');
+    const testDirectory = path.dirname(fileURLToPath(import.meta.url));
+    const projectRoot = path.resolve(testDirectory, '..');
+    const fixture = await readFile(path.join(projectRoot, 'scripts', 'fixtures', 'forecast-events.csv'), 'utf8');
+    const current = await readFile(path.join(projectRoot, 'src', 'features', 'forecast', 'forecastEvents.ts'), 'utf8');
     const tempDir = await mkdtemp(path.join(os.tmpdir(), 'forecast-sync-'));
     const output = path.join(tempDir, 'forecastEvents.ts');
 
