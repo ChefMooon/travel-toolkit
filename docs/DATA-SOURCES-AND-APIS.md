@@ -89,7 +89,8 @@ The rationale for using a generated snapshot instead of fetching the sheet at ru
 - Run `npm run sync:events` from the project root.
 - The script reads `FORECAST_SHEET_URL` from [./.env](../.env) via Node's `--env-file` support.
 - The workspace requires Node 22.12 or later.
-- The spreadsheet columns must be ordered as: ID, Name, Location Key, Start Date, End Date, Year, Description, Type.
+- The sync finds the header row by the exact names `id`, `name`, `location key`, `startDate`, `endDate`, `year`, `description`, and `type`. Extra columns are ignored.
+- Bad rows are skipped with GitHub Actions warnings. Invalid dates, unknown event types, and duplicate IDs within the same year are not written.
 - Events with the same ID can appear in multiple years; runtime matching prefers a year-specific row and falls back to the widest date range.
 
 ### Airports (OurAirports)
