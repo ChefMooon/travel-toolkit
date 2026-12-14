@@ -2,17 +2,24 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const START_ROW_INDEX = 4;
-const START_COLUMN_INDEX = 4;
-
 const FORECAST_TYPES = new Set(['festival', 'holiday', 'conference', 'sporting', 'other']);
+const REQUIRED_HEADERS = [
+  'id',
+  'name',
+  'location key',
+  'startDate',
+  'endDate',
+  'year',
+  'description',
+  'type',
+];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 const outputPath = path.join(projectRoot, 'src', 'features', 'forecast', 'forecastEvents.ts');
 
-function parseCsv(text) {
+export function parseCsv(text) {
   const rows = [];
   let row = [];
   let value = '';
@@ -69,22 +76,67 @@ function parseCsv(text) {
   return rows;
 }
 
-function quote(value) {
+export function quote(value) {
   return JSON.stringify(value);
 }
 
-function toEvent(row, rowNumber) {
-  const cells = row.slice(START_COLUMN_INDEX);
-  const [
-    idRaw = '',
-    nameRaw = '',
-    locationKeyRaw = '',
-    startDateRaw = '',
-    endDateRaw = '',
-    yearRaw = '',
-    descriptionRaw = '',
-    typeRaw = '',
-  ] = cells;
+export function normalizeHeaderName(value) {
+  return value.toLowerCase().replace(/[\s_-]/g, '');
+}
+
+export function findHeaderIndexes(rows) {
+  const canonicalHeaders = new Map(
+    REQUIRED_HEADERS.map((header) => [normalizeHeaderName(header), header]),
+  );
+
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const row = rows[rowIndex] ?? [];
+    const indexes = new Map();
+
+    for (let columnIndex = 0; columnIndex < row.length; columnIndex += 1) {
+      const header = row[columnIndex]?.trim() ?? '';
+      const canonicalHeader = canonicalHeaders.get(normalizeHeaderName(header));
+      if (canonicalHeader) {
+        if (indexes.has(canonicalHeader)) {
+          console.warn(`::warning::Duplicate required header "${header}" in row ${rowIndex + 1}; using the first occurrence.`);
+          continue;
+        }
+        indexes.set(canonicalHeader, columnIndex);
+      }
+    }
+
+    if (REQUIRED_HEADERS.every((header) => indexes.has(header))) {
+      return { rowIndex, indexes };
+    }
+  }
+
+  throw new Error(`Missing required header row. Required headers: ${REQUIRED_HEADERS.join(', ')}`);
+}
+
+function isValidDate(value) {
+  if (!/^\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [month, day] = value.split('-').map(Number);
+  if (!month || month > 12 || !day) {
+    return false;
+  }
+
+  const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= daysInMonth[month - 1];
+}
+
+export function toEvent(row, rowNumber, indexes) {
+  const get = (header) => (row[indexes.get(header) ?? -1] ?? '').trim();
+  const idRaw = get('id');
+  const nameRaw = get('name');
+  const locationKeyRaw = get('location key');
+  const startDateRaw = get('startDate');
+  const endDateRaw = get('endDate');
+  const yearRaw = get('year');
+  const descriptionRaw = get('description');
+  const typeRaw = get('type');
 
   const id = idRaw.trim();
   const name = nameRaw.trim();
@@ -96,28 +148,29 @@ function toEvent(row, rowNumber) {
   const type = typeRaw.trim().toLowerCase();
 
   if (!id) {
+    console.warn(`::warning::Skipping row ${rowNumber}: id is blank.`);
     return null;
   }
 
   if (!name || !locationKey || !startDate || !endDate || !yearStr || !description || !type) {
-    console.warn(`Skipping row ${rowNumber}: one or more required columns are blank.`);
+    console.warn(`::warning::Skipping row ${rowNumber}: one or more required columns are blank.`);
     return null;
   }
 
-  if (!/^\d{2}-\d{2}$/.test(startDate) || !/^\d{2}-\d{2}$/.test(endDate)) {
-    console.warn(`Skipping row ${rowNumber}: dates must use MM-DD format.`);
+  if (!isValidDate(startDate) || !isValidDate(endDate)) {
+    console.warn(`::warning::Skipping row ${rowNumber}: invalid dates "${startDate}" / "${endDate}"; dates must use a valid MM-DD format.`);
     return null;
   }
 
   if (!/^\d{4}$/.test(yearStr)) {
-    console.warn(`Skipping row ${rowNumber}: year must be a 4-digit number.`);
+    console.warn(`::warning::Skipping row ${rowNumber}: year must be a 4-digit number.`);
     return null;
   }
 
   const year = Number(yearStr);
 
   if (!FORECAST_TYPES.has(type)) {
-    console.warn(`Skipping row ${rowNumber}: invalid type "${type}".`);
+    console.warn(`::warning::Skipping row ${rowNumber}: unknown type "${typeRaw.trim()}".`);
     return null;
   }
 
@@ -133,7 +186,7 @@ function toEvent(row, rowNumber) {
   };
 }
 
-function renderEvent(event) {
+export function renderEvent(event) {
   return [
     '  {',
     `    id: ${quote(event.id)},`,
@@ -148,7 +201,7 @@ function renderEvent(event) {
   ].join('\n');
 }
 
-function renderOutput(events) {
+export function renderOutput(events) {
   const renderedEvents = events.length > 0
     ? events.map((event) => renderEvent(event)).join('\n')
     : '';
@@ -191,9 +244,14 @@ export function getEventsForRange(locationName: string, dateFrom: string, dateTo
       continue;
     }
 
-    let minStart = entries[0].startDate;
-    let maxEnd = entries[0].endDate;
-    let latest = entries[0];
+    const firstEntry = entries[0];
+    if (!firstEntry) {
+      continue;
+    }
+
+    let minStart = firstEntry.startDate;
+    let maxEnd = firstEntry.endDate;
+    let latest: ForecastEvent = firstEntry;
     for (const e of entries) {
       if (e.startDate < minStart) minStart = e.startDate;
       if (e.endDate > maxEnd) maxEnd = e.endDate;
@@ -210,40 +268,63 @@ export function getEventsForRange(locationName: string, dateFrom: string, dateTo
 `;
 }
 
-async function main() {
+export async function syncCsv(csvText, targetPath = outputPath) {
+  const rows = parseCsv(csvText);
+  const { rowIndex, indexes } = findHeaderIndexes(rows);
+  const events = [];
+  const seenIdsByYear = new Set();
+
+  for (let index = rowIndex + 1; index < rows.length; index += 1) {
+    const row = rows[index] ?? [];
+    if (row.every((cell) => cell.trim() === '')) {
+      continue;
+    }
+
+    const event = toEvent(row, index + 1, indexes);
+    if (!event) {
+      continue;
+    }
+
+    const duplicateKey = `${event.id}\0${event.year}`;
+    if (seenIdsByYear.has(duplicateKey)) {
+      console.warn(`::warning::Skipping row ${index + 1}: duplicate id "${event.id}" within year ${event.year}.`);
+      continue;
+    }
+
+    seenIdsByYear.add(duplicateKey);
+    events.push(event);
+  }
+
+  if (events.length === 0) {
+    throw new Error('No valid forecast events remain after skipping bad rows.');
+  }
+
+  await writeFile(targetPath, renderOutput(events), 'utf8');
+  return events;
+}
+
+export async function main() {
   const sheetUrl = process.env.FORECAST_SHEET_URL?.trim();
 
   if (!sheetUrl) {
-    console.error('Missing FORECAST_SHEET_URL. Add it to .env for local runs or Actions secret for CI.');
-    process.exit(1);
+    throw new Error('Missing FORECAST_SHEET_URL. Add it to .env for local runs or Actions secret for CI.');
   }
 
   const response = await fetch(sheetUrl);
 
   if (!response.ok) {
-    console.error(`Failed to fetch CSV (${response.status} ${response.statusText}).`);
-    process.exit(1);
+    throw new Error(`Failed to fetch CSV (${response.status} ${response.statusText}).`);
   }
 
   const csvText = await response.text();
-  const rows = parseCsv(csvText);
-  const events = [];
-
-  for (let index = START_ROW_INDEX; index < rows.length; index += 1) {
-    const row = rows[index] ?? [];
-    const event = toEvent(row, index + 1);
-    if (event) {
-      events.push(event);
-    }
-  }
-
-  const content = renderOutput(events);
-  await writeFile(outputPath, content, 'utf8');
+  const events = await syncCsv(csvText);
 
   console.log(`Synced ${events.length} forecast events to src/features/forecast/forecastEvents.ts`);
 }
 
-main().catch((error) => {
-  console.error('Failed to sync forecast events:', error);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((error) => {
+    console.error('Failed to sync forecast events:', error);
+    process.exitCode = 1;
+  });
+}

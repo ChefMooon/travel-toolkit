@@ -24,9 +24,10 @@ changes. The browser does not fetch the spreadsheet directly.
 - The published CSV must remain accessible to the sync workflow, and the
   spreadsheet should contain only event information suitable for inclusion in
   the public application.
-- The importer depends on a stable CSV layout. Its current expected columns
-  differ from the layout described in `.env.example`; reconcile that
-  documentation separately.
+- The importer finds the event table by exact header names rather than a fixed
+  row and column. Required headers are `id`, `name`, `location key`,
+  `startDate`, `endDate`, `year`, `description`, and `type`; extra columns are
+  ignored. Bad rows are skipped with GitHub Actions warnings.
 
 ## References
 
