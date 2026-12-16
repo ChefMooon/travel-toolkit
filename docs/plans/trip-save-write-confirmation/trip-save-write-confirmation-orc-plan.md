@@ -1,25 +1,25 @@
 ---
 name: trip-save-write-confirmation
 type: orc-plan
-status: APPROVED
+status: COMPLETED
 source_brainstorm: none
 planner: gpt-6.1-terra
-implementer: none
-dispatch: none
+implementer: codex gpt-6.1-terra medium
+dispatch: ctx_1cd8a24819d8
 created: 2026-12-15
-phases: 0/2
+phases: 2/2
 size: L
 files: 17
 plan_time: n/a
 plan_usage: n/a
-review: none
-reviewer: n/a
-review_rounds: 0
-findings: 0
-fixed: 0
+review: fixed
+reviewer: antigravity/gemini-4-hydrogen
+review_rounds: 7
+findings: 6
+fixed: 6
 dropped: 0
-fix_cats: {}
-fix_roots: {}
+fix_cats: {bug: 1, test: 5}
+fix_roots: {impl: 6}
 ---
 
 # Plan: trip-save-write-confirmation
@@ -71,5 +71,28 @@ Run `npm run typecheck`, `npm test -- --run`, `npm run i18n:check`, `npm run cap
 - Owner approved the plan for commit.
 - Requested planner `gpt-6.1-terra`. Effective model and effort were not independently available.
 - Planning time and usage `n/a`.
+
+### 2. Preflight and implementer start (2026-12-15)
+
+- Preflight: full suite `npm test -- --run --maxWorkers=2` passed first run, 159 files, 1639 tests, 384 s. No flaky tests observed; Gina's earlier two failures did not reproduce.
+- Usage before start: codex session 37%, weekly 34%.
+- Implementer requested: codex gpt-6.1-terra medium (user pick). Reviewer: antigravity gemini-4-hydrogen. Phases run one at a time; one commit per verified phase by the coordinator.
+
+### 3. P1 done (2026-12-15)
+
+- Worker first stopped on the stop condition (existing armed continuation is the defect being fixed); coordinator clarified and it proceeded. P1 by terra_phase_1 then luna_fix_1 (runtime models unverified). Full suite 159 files / 1643 tests pass.
+- Hydrogen review: fixes-needed, 2 minor (F1 suppression one-shot, bug/impl; F2 missing plan tests, test/impl); both fixed; re-review clean. Committed 615f0cb.
+- cost: stage=implement harness=codex model=gpt-6.1-terra/medium usage=session 37%->51%
+
+### 4. P2 done (2026-12-16)
+
+- P2 by luna_phase_2 and luna_fix_p2. Coordinator full suite 160 files / 1663 tests pass. Hydrogen: fixes-needed, 2 minor test gaps (already-saved durable failure; armed different-save and keyboard Retry), fixed, re-review clean. Committed 0fbd8cd.
+- Gina decision: fix three Astra findings (hydration failure, TripToolbar cached equality, same-slot subscriber replacement) in plan 37 unless the first needs plan 38 machinery. Sent to the same Codex worker.
+
+### 5. Astra findings fixed and wrap-up (2026-12-16)
+
+- Astra findings: (1) hydration failure confirmed and fixed with unreadKeys write block (no plan 38 machinery; reload needed to recover), (2) TripToolbar cached equality confirmed and fixed, (3) same-slot subscriber replacement confirmed and fixed. Committed bbce906. Hydrogen: clean.
+- Coordinator full suite 160 files / 1673 tests pass; build, i18n:check pass. capture:readme-screenshots ran, home images differed from committed and were reverted (no home UI change); not committed.
+- Codex session 37% -> about 51% at P1 end, see report for final.
 
 <!-- run-log-end -->
