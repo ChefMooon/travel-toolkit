@@ -130,6 +130,209 @@ describe('SaveDataPanel', () => {
     vi.mocked(exportWorkbook).mockResolvedValue(undefined);
   });
 
+  it('keeps the trip available after an adapter write failure and retries through the UI', async () => {
+    const onSaveComplete = vi.fn();
+    const onCancelSaveContinuation = vi.fn();
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      act(() => useTripStore.getState().setTripName('Edited current trip'));
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick', onSaveComplete, onCancelSaveContinuation });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      await waitFor(() => expect(toastTitles()).toContain('Could not save trip'));
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+      expect(useTripStore.getState().tripName).toBe('Edited current trip');
+      expect(useTripStore.getState().isDirty).toBe(true);
+      expect(onSaveComplete).not.toHaveBeenCalled();
+      expect(onCancelSaveContinuation).not.toHaveBeenCalled();
+      expect(toastTitles()).not.toContain('Trip saved');
+      expect(useToastStore.getState().toasts[0]?.action?.label).toBe('Retry');
+
+      write.mockRestore();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Edited current trip'));
+      expect(screen.queryByText('Could not save trip')).not.toBeInTheDocument();
+      expect(onSaveComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('invalidates a failed save retry after the user starts a different save', async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    let saveWrites = 0;
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') {
+        saveWrites += 1;
+        throw new DOMException('blocked', 'SecurityError');
+      }
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick' });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      await waitFor(() => expect(toastTitles()).toContain('Could not save trip'));
+      const staleRetry = useToastStore.getState().toasts.at(-1)!.action!.onAction;
+
+      fireEvent.click(card(1).getByRole('button', { name: 'Save here' }));
+      expect(saveWrites).toBe(2);
+      const writesAfterSecondAttempt = saveWrites;
+      act(() => staleRetry());
+
+      expect(saveWrites).toBe(writesAfterSecondAttempt);
+      expect(useSaveSlotStore.getState().slots).toEqual([null, null, null]);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('does not resume a failed save continuation after another slot is saved and ignores the stale retry', async () => {
+    const onSaveComplete = vi.fn();
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick', onSaveComplete });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      await screen.findByRole('button', { name: 'Retry' });
+      const staleRetry = useToastStore.getState().toasts.at(-1)!.action!.onAction;
+
+      write.mockRestore();
+      fireEvent.click(card(1).getByRole('button', { name: 'Save here' }));
+      expect(useSaveSlotStore.getState().slots[1]?.tripName).toBe('Current trip');
+      expect(onSaveComplete).not.toHaveBeenCalled();
+      const toastCount = useToastStore.getState().toasts.length;
+      act(() => staleRetry());
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+      expect(useToastStore.getState().toasts).toHaveLength(toastCount);
+      expect(onSaveComplete).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('keeps the save retry valid when activated with Enter from its toast button', async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick' });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      write.mockRestore();
+
+      retry.focus();
+      fireEvent.keyDown(retry, { key: 'Enter' });
+      fireEvent.click(retry);
+
+      await waitFor(() => expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Current trip'));
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('invalidates a failed save retry after loading another trip', async () => {
+    useSaveSlotStore.getState().saveToSlot(1, otherSnapshot);
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    let saveWrites = 0;
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') {
+        saveWrites += 1;
+        throw new DOMException('blocked', 'SecurityError');
+      }
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick' });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      await waitFor(() => expect(toastTitles()).toContain('Could not save trip'));
+      const staleRetry = useToastStore.getState().toasts.at(-1)!.action!.onAction;
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(card(1).getByRole('button', { name: 'Load' }));
+      expect(useTripStore.getState().tripName).toBe('Other trip');
+      const writesAfterLoad = saveWrites;
+      act(() => staleRetry());
+      expect(saveWrites).toBe(writesAfterLoad);
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('invalidates the retry after the panel closes', async () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    let saveWrites = 0;
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') {
+        saveWrites += 1;
+        throw new DOMException('blocked', 'SecurityError');
+      }
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel({ mode: 'pick' });
+      fireEvent.click(card(0).getByRole('button', { name: 'Save here' }));
+      await waitFor(() => expect(toastTitles()).toContain('Could not save trip'));
+      const staleRetry = useToastStore.getState().toasts.at(-1)!.action!.onAction;
+      fireEvent.click(screen.getByRole('button', { name: 'Close save data panel' }));
+      act(() => staleRetry());
+      expect(saveWrites).toBe(1);
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('reports and retries a copy adapter failure without replacing the source', async () => {
+    useSaveSlotStore.getState().saveToSlot(1, otherSnapshot);
+    const originalSetItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    write.mockImplementation(function (this: Storage, key, value) {
+      if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+      return originalSetItem.call(this, key, value);
+    });
+    try {
+      render(<ToastViewport />);
+      renderPanel();
+      fireEvent.click(card(1).getByRole('button', { name: 'More actions for Slot 2' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Save as copy…' }));
+      fireEvent.click(card(0).getByRole('button', { name: 'Save a copy here' }));
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+      expect(useSaveSlotStore.getState().slots[1]?.tripName).toBe('Other trip');
+      expect(screen.getByText(/Your data remains available in this browser/)).toBeInTheDocument();
+      expect(screen.queryByText(/refresh/i)).not.toBeInTheDocument();
+
+      write.mockRestore();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Other trip (copy)'));
+      expect(useSaveSlotStore.getState().slots[1]?.tripName).toBe('Other trip');
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('closes only the nested settings dialog on Escape', () => {
     const onClose = vi.fn();
     render(<SaveDataPanel open onClose={onClose} />);
@@ -175,6 +378,22 @@ describe('SaveDataPanel', () => {
       expect(onSaveComplete).toHaveBeenCalledTimes(1);
       expect(useSaveSlotStore.getState().slots[0]?.data).toEqual(sanitized(baseSnapshot));
       expect(useToastStore.getState().toasts).toHaveLength(0);
+    });
+
+    it('does not complete an already-saved shortcut when durable slot verification fails', async () => {
+      useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
+      localStorage.removeItem('travel-toolkit-save-slots');
+      const onSaveComplete = vi.fn();
+      render(<ToastViewport />);
+      renderPanel({ onSaveComplete });
+
+      fireEvent.click(header().getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(toastTitles()).toContain('Could not save trip');
+      expect(toastTitles()).not.toContain('No changes to save');
+      expect(toastTitles()).not.toContain('Trip saved');
+      expect(onSaveComplete).not.toHaveBeenCalled();
     });
 
     it('calls the completion callback only after a confirmed overwrite succeeds', () => {

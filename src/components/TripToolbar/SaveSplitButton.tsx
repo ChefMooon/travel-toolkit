@@ -1,12 +1,14 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from '@/components/Modal';
 import { quickSaveActiveTrip } from '@/components/SaveDataPanel/saveActions';
 import Tooltip from '@/components/Tooltip';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
+import { useTripStore } from '@/store/tripStore';
 import { getDefaultSlotLabel } from '@/store/types';
 import { useTripSaveStatus } from '@/store/useTripSaveStatus';
+import { useToastStore } from '@/store/toastStore';
 
 export type SavePanelMode = 'browse' | 'pick';
 
@@ -25,8 +27,10 @@ export default function SaveSplitButton({ panelOpen, onOpenPanel }: SaveSplitBut
   const { t } = useTranslation();
   const labels = useSaveSlotStore((s) => s.labels);
   const { homeSlotIndex, hasUnsavedWork } = useTripSaveStatus();
+  const pushToast = useToastStore((s) => s.pushToast);
   // Slot an imported trip matched: its first quick save asks before overwriting (as in the panel).
   const [confirmSlot, setConfirmSlot] = useState<number | null>(null);
+  const saveRetryGenerationRef = useRef(0);
   const unsavedId = useId();
 
   const hasHome = homeSlotIndex >= 0;
@@ -35,13 +39,32 @@ export default function SaveSplitButton({ panelOpen, onOpenPanel }: SaveSplitBut
 
   const runQuickSave = useCallback(
     (confirmed = false) => {
+      saveRetryGenerationRef.current += 1;
+      const generation = saveRetryGenerationRef.current;
+      const snapshot = useTripStore.getState().getSnapshot();
+      const slotBefore = useSaveSlotStore.getState().slots[homeSlotIndex] ?? null;
       const result = quickSaveActiveTrip({ confirmed });
       if (result.type === 'needs-confirm') setConfirmSlot(result.slotIndex);
       // The home slot went away since the last render: fall back to choosing one.
       else if (result.type === 'no-home') onOpenPanel('pick');
+      else if (result.type === 'failed') pushToast({
+        type: 'error', title: t('tripSaveFailedTitle'), message: t('tripSaveFailedMessage'),
+        action: {
+          label: t('retry'),
+          onAction: () => {
+            if (saveRetryGenerationRef.current !== generation
+              || JSON.stringify(useTripStore.getState().getSnapshot()) !== JSON.stringify(snapshot)
+              || JSON.stringify(useSaveSlotStore.getState().slots[homeSlotIndex] ?? null) !== JSON.stringify(slotBefore)) return;
+            saveRetryGenerationRef.current += 1;
+            runQuickSave(confirmed);
+          },
+        },
+      });
     },
-    [onOpenPanel]
+    [homeSlotIndex, onOpenPanel, pushToast, t]
   );
+
+  useEffect(() => () => { saveRetryGenerationRef.current += 1; }, []);
 
   const confirmLabel = confirmSlot === null ? '' : labelOf(confirmSlot);
 

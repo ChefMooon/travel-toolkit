@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Save failures now keep the active trip available, report failure clearly, and offer a retry before any save-dependent replacement or reset.
+
 ## [1.6.1] - 2026-12-07
 
 ### Fixed

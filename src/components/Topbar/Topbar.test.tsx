@@ -2,7 +2,7 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import Topbar from '@/components/Topbar';
 
 vi.mock('@/store/tripStore', () => ({
@@ -220,5 +220,52 @@ describe('Topbar', () => {
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, snapshot);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed save-before-reset only while the original decision and trip remain active', () => {
+    const snapshot = mockStoreState.getSnapshot();
+    mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
+    mockSaveStoreState.saveToSlot.mockReturnValueOnce({ ok: false, reason: 'io' }).mockReturnValue({ ok: true, result: 'written' });
+    render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+
+    const failure = mockToastStoreState.pushToast.mock.calls.at(-1)![0];
+    expect(failure).toMatchObject({ title: 'Could not save trip', action: { label: 'Retry' } });
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+    act(() => failure.action!.onAction());
+    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2);
+    expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry after cancelling save-before-reset', () => {
+    const snapshot = mockStoreState.getSnapshot();
+    mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
+    mockSaveStoreState.saveToSlot.mockReturnValue({ ok: false, reason: 'io' });
+    render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+
+    const retry = mockToastStoreState.pushToast.mock.calls.at(-1)![0].action!.onAction;
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
+    act(() => retry());
+    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+  });
+
+  it('does not retry save-before-reset with edits made after the failed attempt', () => {
+    const snapshot = mockStoreState.getSnapshot();
+    mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
+    mockSaveStoreState.saveToSlot.mockReturnValue({ ok: false, reason: 'io' });
+    render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+
+    const retry = mockToastStoreState.pushToast.mock.calls.at(-1)![0].action!.onAction;
+    mockStoreState.getSnapshot.mockReturnValue({ ...snapshot, tripName: 'Different work' });
+    act(() => retry());
+    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
   });
 });

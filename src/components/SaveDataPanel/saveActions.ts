@@ -21,13 +21,13 @@ export type QuickSaveResult =
   | { type: 'needs-confirm'; slotIndex: number }
   | { type: 'no-home' }
   | { type: 'blocked' }
-  | { type: 'failed' };
+  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' };
 
 export type SaveToSlotResult =
   | { type: 'saved'; slotIndex: number }
   | { type: 'duplicate'; slotIndex: number }
   | { type: 'blocked' }
-  | { type: 'failed' };
+  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' };
 
 interface QuickSaveOptions {
   /** The user already confirmed overwriting the slot an imported trip matched. */
@@ -83,7 +83,8 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 
   const slotIndex = status.slotIndex;
   if (status.type === 'saved') {
-    if (!useSaveSlotStore.getState().verifySavedSlot(slotIndex).ok) return { type: 'failed' };
+    const verified = useSaveSlotStore.getState().verifySavedSlot(slotIndex);
+    if (!verified.ok) return { type: 'failed', reason: verified.reason };
     if (notify) {
       useToastStore.getState().pushToast({
         type: 'success',
@@ -96,8 +97,15 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 
   if (!confirmed && shouldConfirmFirstSave(guardTokenOf(snapshot))) return { type: 'needs-confirm', slotIndex };
 
-  const handle = recordSlotUndo(() => useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot).ok);
-  if (!handle) return { type: 'failed' };
+  let failedReason: 'blocked' | 'io' | 'validation' = 'io';
+  const handle = recordSlotUndo(() => {
+    const result = useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot);
+    if (!result.ok) failedReason = result.reason;
+    return result.ok;
+  });
+  if (!handle) {
+    return { type: 'failed', reason: failedReason };
+  }
 
   const cleanToken = trip.markCleanForUndo();
   // Undo puts the slot's older version back, so the import guard that this save cleared comes back
@@ -139,7 +147,8 @@ export function saveActiveTripToSlot(slotIndex: number): SaveToSlotResult {
   const duplicateIndex = findSlotIndexByTripId(store.slots, snapshot.tripId, slotIndex);
   if (duplicateIndex >= 0) return { type: 'duplicate', slotIndex: duplicateIndex };
 
-  if (!store.saveToSlot(slotIndex, snapshot).ok) return { type: 'failed' };
+  const write = store.saveToSlot(slotIndex, snapshot);
+  if (!write.ok) return { type: 'failed', reason: write.reason };
   trip.markClean();
   clearImportedTripGuard();
   return { type: 'saved', slotIndex };

@@ -2,13 +2,14 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
 import type { TripSnapshot } from '@/store/types';
 import SaveSplitButton from './SaveSplitButton';
+import ToastViewport from '@/components/ToastViewport';
 
 const live: TripSnapshot = {
   tripId: '111111',
@@ -46,6 +47,76 @@ describe('SaveSplitButton', () => {
   });
 
   describe('with a home slot', () => {
+    it('reports failure when an in-memory home slot is missing from durable storage', async () => {
+      useSaveSlotStore.getState().saveToSlot(1, live);
+      localStorage.removeItem('travel-toolkit-save-slots');
+      render(<ToastViewport />);
+      renderButton();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 2' }));
+
+      expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(slots()[1]?.tripName).toBe('Live trip');
+      expect(toasts().some((toast) => toast.type === 'success')).toBe(false);
+      expect(toasts().at(-1)).toMatchObject({ type: 'error', title: 'Could not save trip' });
+    });
+
+    it('reports an adapter failure and retries quick save without undoing or cleaning the trip', async () => {
+      useSaveSlotStore.getState().saveToSlot(1, { ...live, tripName: 'Older version' });
+      act(() => useTripStore.getState().setTripName('Edited live trip'));
+      const originalSetItem = Storage.prototype.setItem;
+      const write = vi.spyOn(Storage.prototype, 'setItem');
+      write.mockImplementation(function (this: Storage, key, value) {
+        if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+        return originalSetItem.call(this, key, value);
+      });
+      try {
+        render(<ToastViewport />);
+        renderButton();
+        fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 2' }));
+        expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+        expect(slots()[1]?.tripName).toBe('Older version');
+        expect(useTripStore.getState().isDirty).toBe(true);
+        expect(toasts().at(-1)).toMatchObject({ type: 'error', title: 'Could not save trip' });
+        expect(toasts().some((toast) => toast.action?.label === 'Undo')).toBe(false);
+
+        write.mockRestore();
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+        await waitFor(() => expect(slots()[1]?.tripName).toBe('Edited live trip'));
+      } finally {
+        write.mockRestore();
+      }
+    });
+
+    it('does not let a quick-save retry overwrite newer edits', async () => {
+      useSaveSlotStore.getState().saveToSlot(1, { ...live, tripName: 'Older version' });
+      act(() => useTripStore.getState().setTripName('First edit'));
+      const originalSetItem = Storage.prototype.setItem;
+      const write = vi.spyOn(Storage.prototype, 'setItem');
+      let attempts = 0;
+      write.mockImplementation(function (this: Storage, key, value) {
+        if (key === 'travel-toolkit-save-slots') {
+          attempts += 1;
+          throw new DOMException('blocked', 'SecurityError');
+        }
+        return originalSetItem.call(this, key, value);
+      });
+      try {
+        render(<ToastViewport />);
+        renderButton();
+        fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 2' }));
+        await screen.findByRole('button', { name: 'Retry' });
+        const staleRetry = toasts().at(-1)!.action!.onAction;
+        act(() => useTripStore.getState().setTripName('Newer edit'));
+        act(() => staleRetry());
+        expect(attempts).toBe(1);
+        expect(slots()[1]?.tripName).toBe('Older version');
+        expect(useTripStore.getState().tripName).toBe('Newer edit');
+      } finally {
+        write.mockRestore();
+      }
+    });
+
     it('quick-saves in one click with an Undo toast, clears the dot, and Undo brings it back', () => {
       useSaveSlotStore.getState().saveToSlot(1, { ...live, tripName: 'Older' });
       act(() => useTripStore.getState().setTripName('Live trip, edited'));

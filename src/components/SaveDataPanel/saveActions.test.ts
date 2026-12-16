@@ -1,6 +1,6 @@
 /// <reference types="vitest" />
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearImportedTripGuard, getImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
@@ -57,6 +57,25 @@ describe('saveActions', () => {
       expect(quickSaveActiveTrip()).toEqual({ type: 'already-saved', slotIndex: 1 });
       expect(slots()).toBe(before);
       expect(toasts()[0]).toMatchObject({ title: 'No changes to save', message: 'Already saved to Slot 2.' });
+    });
+
+    it.each([
+      ['cleared', () => localStorage.removeItem('travel-toolkit-save-slots')],
+      ['mismatched', () => localStorage.setItem('travel-toolkit-save-slots', '{"version":1,"state":{"slots":[],"labels":[]}}')],
+      ['blocked', () => {
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+          if (key === 'travel-toolkit-save-slots') throw new DOMException('blocked', 'SecurityError');
+          return null;
+        });
+      }],
+    ])('fails instead of reporting already saved when durable storage is %s', (_state, alterStorage) => {
+      useSaveSlotStore.getState().saveToSlot(0, live);
+      alterStorage();
+      const result = quickSaveActiveTrip();
+      vi.restoreAllMocks();
+
+      expect(result).toMatchObject({ type: 'failed' });
+      expect(toasts().some((toast) => toast.type === 'success')).toBe(false);
     });
 
     it('saves to the home slot, marks the trip clean and offers Undo', () => {

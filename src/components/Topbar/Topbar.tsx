@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTripStore } from '@/store/tripStore';
 import { findRelatedOlderSlotIndex, useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
@@ -6,11 +6,12 @@ import { RotateCcw, Trash2 } from 'lucide-react';
 import Modal from '../Modal';
 import Logo from '../Logo';
 import SaveDataPanel from '@/components/SaveDataPanel';
-import { getDefaultSlotLabel } from '@/store/types';
 import Tooltip from '@/components/Tooltip';
 import ThemeSelector from '@/components/ThemeSelector/ThemeSelector';
+import { useTranslation } from 'react-i18next';
 
 export default function Topbar() {
+  const { t } = useTranslation();
   const tripName = useTripStore((s) => s.tripName);
   const setTripName = useTripStore((s) => s.setTripName);
   const globalMarkup = useTripStore((s) => s.globalMarkup);
@@ -20,7 +21,6 @@ export default function Topbar() {
   const getSnapshot = useTripStore((s) => s.getSnapshot);
   const resetTrip = useTripStore((s) => s.resetTrip);
   const slots = useSaveSlotStore((s) => s.slots);
-  const labels = useSaveSlotStore((s) => s.labels);
   const saveToSlot = useSaveSlotStore((s) => s.saveToSlot);
   const pushToast = useToastStore((s) => s.pushToast);
 
@@ -29,6 +29,10 @@ export default function Topbar() {
   const [tripNameFocused, setTripNameFocused] = useState(false);
   const [editingMarkup, setEditingMarkup] = useState(false);
   const [markupInput, setMarkupInput] = useState(String(globalMarkup));
+  const saveRetryGenerationRef = useRef(0);
+  const showResetRef = useRef(showReset);
+  showResetRef.current = showReset;
+  useEffect(() => () => { saveRetryGenerationRef.current += 1; }, []);
 
   const handleMarkupBlur = useCallback(() => {
     const val = parseFloat(markupInput);
@@ -42,30 +46,58 @@ export default function Topbar() {
 
   const currentSnapshot = getSnapshot();
   const relatedSlotIndex = findRelatedOlderSlotIndex(slots, currentSnapshot);
+  const retryStateRef = useRef({ dateDraftError, getSnapshot, slots });
+  retryStateRef.current = { dateDraftError, getSnapshot, slots };
 
   const handleSaveThenReset = useCallback(() => {
-    if (dateDraftError) {
-      pushToast({ type: 'warning', title: 'Trip dates need attention', message: dateDraftError });
+    saveRetryGenerationRef.current += 1;
+    const latest = retryStateRef.current;
+    const snapshot = latest.getSnapshot();
+    if (latest.dateDraftError) {
+      pushToast({ type: 'warning', title: t('tripDatesNeedAttention'), message: latest.dateDraftError });
       return;
     }
-    if (relatedSlotIndex < 0) {
-      return;
-    }
+    const slotIndex = findRelatedOlderSlotIndex(latest.slots, snapshot);
+    if (slotIndex < 0) return;
 
-    const ok = saveToSlot(relatedSlotIndex, currentSnapshot);
+    const ok = saveToSlot(slotIndex, snapshot);
     if (!ok.ok) {
+      const generation = saveRetryGenerationRef.current;
+      const slotBefore = latest.slots[slotIndex] ?? null;
+      pushToast({
+        type: 'error',
+        title: t('tripSaveFailedTitle'),
+        message: t('tripSaveFailedMessage'),
+        action: {
+          label: t('retry'),
+          onAction: () => {
+            const current = retryStateRef.current;
+            const currentSnapshot = current.getSnapshot();
+            const currentSlot = findRelatedOlderSlotIndex(current.slots, currentSnapshot);
+            if (saveRetryGenerationRef.current !== generation || !showResetRef.current
+              || JSON.stringify(currentSnapshot) !== JSON.stringify(snapshot)
+              || currentSlot !== slotIndex
+              || JSON.stringify(current.slots[slotIndex] ?? null) !== JSON.stringify(slotBefore)) return;
+            saveRetryGenerationRef.current += 1;
+            handleSaveThenReset();
+          },
+        },
+      });
       return;
     }
 
-    const slotLabel = labels[relatedSlotIndex] ?? getDefaultSlotLabel(relatedSlotIndex);
     pushToast({
       type: 'success',
-      title: 'Saved and started new trip',
-      message: `Updated ${slotLabel} and cleared the current trip.`,
+      title: t('savedAndStartedNewTrip'),
+      message: t('savedBeforeNewTrip'),
     });
     resetTrip();
     setShowReset(false);
-  }, [currentSnapshot, dateDraftError, labels, pushToast, relatedSlotIndex, resetTrip, saveToSlot]);
+  }, [pushToast, resetTrip, saveToSlot, t]);
+
+  const invalidateSaveRetry = useCallback(() => {
+    saveRetryGenerationRef.current += 1;
+  }, []);
 
   return (
     <>
@@ -118,7 +150,7 @@ export default function Topbar() {
             )}
           </div>
 
-          <button className="rule-btn btn-new-trip" onClick={() => setShowReset(true)}>
+          <button className="rule-btn btn-new-trip" onClick={() => { invalidateSaveRetry(); setShowReset(true); }}>
             <RotateCcw size={12} /> <span>New Trip</span>
           </button>
 
@@ -147,10 +179,11 @@ export default function Topbar() {
           onSecondaryAction={relatedSlotIndex >= 0 ? handleSaveThenReset : undefined}
           confirmLabel="Delete & Start Fresh"
           onConfirm={() => {
+            invalidateSaveRetry();
             resetTrip();
             setShowReset(false);
           }}
-          onCancel={() => setShowReset(false)}
+          onCancel={() => { invalidateSaveRetry(); setShowReset(false); }}
         />
       )}
 

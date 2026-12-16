@@ -129,6 +129,7 @@ function SaveDataPanelDialog({
   const [exportSession, setExportSession] = useState(0);
   const [exportInitialSource, setExportInitialSource] = useState<ExportSource>({ type: 'active' });
   const saveContinuationCancelledRef = useRef(false);
+  const saveRetryGenerationRef = useRef(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const importButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -220,14 +221,60 @@ function SaveDataPanelDialog({
   }, [dispatchMode, mode]);
 
   const cancelSaveContinuation = useCallback(() => {
+    saveRetryGenerationRef.current += 1;
     saveContinuationCancelledRef.current = true;
     onCancelSaveContinuation?.();
   }, [onCancelSaveContinuation]);
+
+  const clearContinuationForFailedWrite = useCallback(() => {
+    // Keep the caller's continuation available only to this toast's explicit retry. Other actions
+    // in the panel see the local continuation as disarmed; closing still cancels the caller state.
+    saveContinuationCancelledRef.current = true;
+  }, []);
 
   const continuationArmed = useCallback(
     () => Boolean(onSaveComplete) && !saveContinuationCancelledRef.current,
     [onSaveComplete]
   );
+
+  const invalidateSaveRetry = useCallback(() => {
+    saveRetryGenerationRef.current += 1;
+  }, []);
+
+  const showSaveFailure = useCallback((retry: () => void, copy = false, canRetry: () => boolean = () => true) => {
+    const generation = saveRetryGenerationRef.current;
+    pushToast({
+      type: 'error',
+      title: t(copy ? 'copyFailedTitle' : 'tripSaveFailedTitle'),
+      message: t('tripSaveFailedMessage'),
+      action: {
+        label: t('retry'),
+        onAction: () => {
+          if (saveRetryGenerationRef.current !== generation || !canRetry()) return;
+          invalidateSaveRetry();
+          retry();
+        },
+      },
+    });
+  }, [invalidateSaveRetry, pushToast, t]);
+
+  const closePanel = useCallback(() => {
+    invalidateSaveRetry();
+    saveContinuationCancelledRef.current = true;
+    onClose();
+  }, [invalidateSaveRetry, onClose]);
+
+  const handlePanelInteractionCapture = useCallback((event: { target: EventTarget | null; type: string; key?: string }) => {
+    if (event.type === 'keydown' && ['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(event.key ?? '')) return;
+    const target = event.target;
+    if (target instanceof Element) {
+      const retryAction = target.closest<HTMLButtonElement>('.toast-action');
+      if (retryAction?.textContent?.trim() === t('retry')) return;
+    }
+    invalidateSaveRetry();
+  }, [invalidateSaveRetry, t]);
+
+  useEffect(() => () => invalidateSaveRetry(), [invalidateSaveRetry]);
 
   // Save-continuation contract: after a write of live-trip data, finish the caller's flow (e.g.
   // "Save & start new trip") when it is armed and not cancelled; otherwise confirm with a toast.
@@ -247,44 +294,70 @@ function SaveDataPanelDialog({
   // Quick save to the home slot (header strip and the home card). saveActions shows the toast
   // with Undo unless a continuation takes over.
   const runQuickSave = useCallback(
-    (confirmed = false) => {
+    (confirmed = false, retryContinuation = false) => {
+      invalidateSaveRetry();
       const armed = continuationArmed();
-      const result = quickSaveActiveTrip({ confirmed, notify: !armed });
+      const snapshot = useTripStore.getState().getSnapshot();
+      const home = useSaveSlotStore.getState().slots[homeSlotIndex] ?? null;
+      const result = quickSaveActiveTrip({ confirmed, notify: !armed && !retryContinuation });
       if (result.type === 'needs-confirm') {
         setConfirmIntent({ type: 'imported-quick-save', slotIndex: result.slotIndex });
       } else if (result.type === 'no-home') {
         enterPick('live', 'save');
       } else if (result.type === 'failed') {
-        cancelSaveContinuation();
+        clearContinuationForFailedWrite();
+        showSaveFailure(
+          () => runQuickSave(confirmed, retryContinuation || armed),
+          false,
+          () => JSON.stringify(useTripStore.getState().getSnapshot()) === JSON.stringify(snapshot)
+            && JSON.stringify(useSaveSlotStore.getState().slots[homeSlotIndex] ?? null) === JSON.stringify(home)
+        );
+      } else if (retryContinuation && (result.type === 'saved' || result.type === 'already-saved')) {
+        onSaveComplete?.();
       } else if (armed && (result.type === 'saved' || result.type === 'already-saved')) {
         // Already saved means nothing is at risk, so the continuation may proceed as well.
         onSaveComplete?.();
       }
     },
-    [cancelSaveContinuation, continuationArmed, enterPick, onSaveComplete]
+    [clearContinuationForFailedWrite, continuationArmed, enterPick, homeSlotIndex, invalidateSaveRetry, onSaveComplete, showSaveFailure]
   );
 
   const runSaveToSlot = useCallback(
-    (slotIndex: number) => {
+    (slotIndex: number, retryContinuation = false) => {
+      invalidateSaveRetry();
+      const snapshot = useTripStore.getState().getSnapshot();
+      const targetBefore = useSaveSlotStore.getState().slots[slotIndex] ?? null;
       const result = saveActiveTripToSlot(slotIndex);
       if (result.type === 'duplicate') {
         setDuplicate({ homeIndex: result.slotIndex, targetIndex: slotIndex });
         return;
       }
       if (result.type !== 'saved') {
-        if (result.type === 'failed') cancelSaveContinuation();
+        if (result.type === 'failed') {
+          const resumeContinuation = retryContinuation || continuationArmed();
+          clearContinuationForFailedWrite();
+          showSaveFailure(
+            () => runSaveToSlot(slotIndex, resumeContinuation),
+            false,
+            () => JSON.stringify(useTripStore.getState().getSnapshot()) === JSON.stringify(snapshot)
+              && JSON.stringify(useSaveSlotStore.getState().slots[slotIndex] ?? null) === JSON.stringify(targetBefore)
+          );
+        }
         return;
       }
       dispatchMode({ type: 'browse' });
       // The pressed control (an empty card's blank or a pick action) is gone or replaced, so focus
       // moves to the saved card's menu button rather than falling back to <body>.
-      if (!completeLiveSave(slotIndex)) setPendingFocus({ type: 'menu', slotIndex });
+      if (retryContinuation) onSaveComplete?.();
+      else if (!completeLiveSave(slotIndex)) setPendingFocus({ type: 'menu', slotIndex });
     },
-    [cancelSaveContinuation, completeLiveSave, dispatchMode]
+    [clearContinuationForFailedWrite, completeLiveSave, continuationArmed, dispatchMode, invalidateSaveRetry, onSaveComplete, showSaveFailure]
   );
 
   const runCopy = useCallback(
-    (source: PickSource, targetIndex: number) => {
+    (source: PickSource, targetIndex: number, retryContinuation = false) => {
+      invalidateSaveRetry();
+      const targetBefore = useSaveSlotStore.getState().slots[targetIndex] ?? null;
       let sourceSnapshot;
       if (source === 'live') {
         const trip = useTripStore.getState();
@@ -309,27 +382,39 @@ function SaveDataPanelDialog({
 
       const result = saveCopy(sourceSnapshot, targetIndex);
       if (!result.ok) {
-        cancelSaveContinuation();
-        pushToast({ type: 'error', title: t('copyFailedTitle'), message: t('copyFailedMessage') });
+        const resumeContinuation = retryContinuation || (source === 'live' && continuationArmed());
+        clearContinuationForFailedWrite();
+        const sourceBefore = source === 'live'
+          ? useTripStore.getState().getSnapshot()
+          : useSaveSlotStore.getState().slots[source.slotIndex]?.data;
+        showSaveFailure(
+          () => runCopy(source, targetIndex, resumeContinuation),
+          true,
+          () => JSON.stringify(source === 'live'
+            ? useTripStore.getState().getSnapshot()
+            : useSaveSlotStore.getState().slots[source.slotIndex]?.data) === JSON.stringify(sourceBefore)
+            && JSON.stringify(useSaveSlotStore.getState().slots[targetIndex] ?? null) === JSON.stringify(targetBefore)
+        );
         return;
       }
       dispatchMode({ type: 'browse' });
       // A copy of the live trip keeps its data safe, so it may finish a continuation; a copy of
       // another slot does not save the live trip and never does.
-      if (source === 'live' && continuationArmed()) {
+      if (source === 'live' && (retryContinuation || continuationArmed())) {
         onSaveComplete?.();
         return;
       }
       pushToast({ type: 'success', title: t('copySavedTitle'), message: t('copySavedMessage', { slot: labelOf(targetIndex) }) });
       setPendingFocus({ type: 'trip-name', slotIndex: targetIndex });
     },
-    [cancelSaveContinuation, continuationArmed, dispatchMode, exitMode, labelOf, onSaveComplete, pushToast, t]
+    [clearContinuationForFailedWrite, continuationArmed, dispatchMode, exitMode, invalidateSaveRetry, labelOf, onSaveComplete, pushToast, showSaveFailure, t]
   );
 
   const { pendingFile, isImporting, selectFile, cancelImport, confirmImport } = useImportTrip({ cancelSaveContinuation });
 
   const runLoad = useCallback(
     (slotIndex: number) => {
+      invalidateSaveRetry();
       const slot = slots[slotIndex];
       const snapshot = loadFromSlot(slotIndex);
       if (!snapshot) {
@@ -353,11 +438,12 @@ function SaveDataPanelDialog({
         message: t('tripLoadedMessage', { trip: snapshot.tripName || labelOf(slotIndex) }),
       });
     },
-    [cancelSaveContinuation, labelOf, loadFromSlot, loadSnapshot, markClean, pushToast, slots, t]
+    [cancelSaveContinuation, invalidateSaveRetry, labelOf, loadFromSlot, loadSnapshot, markClean, pushToast, slots, t]
   );
 
   const runClear = useCallback(
     (slotIndex: number) => {
+      invalidateSaveRetry();
       clearSlot(slotIndex);
       pushToast({
         type: 'success',
@@ -365,12 +451,13 @@ function SaveDataPanelDialog({
         message: t('slotClearedMessage', { slot: labelOf(slotIndex) }),
       });
     },
-    [clearSlot, labelOf, pushToast, t]
+    [clearSlot, invalidateSaveRetry, labelOf, pushToast, t]
   );
 
   // Move/swap: no confirm, an Undo toast instead. Labels stay with their positions.
   const runMove = useCallback(
     (fromIndex: number, toIndex: number) => {
+      invalidateSaveRetry();
       const store = useSaveSlotStore.getState();
       const targetFilled = Boolean(store.slots[toIndex]);
       const movedName = store.slots[fromIndex]?.tripName || t('untitledTrip');
@@ -390,7 +477,7 @@ function SaveDataPanelDialog({
         action: { label: t('undo'), onAction: () => { undoSlotWrite(handle); } },
       });
     },
-    [dispatchMode, labelOf, pushToast, swapSlots, t]
+    [dispatchMode, invalidateSaveRetry, labelOf, pushToast, swapSlots, t]
   );
 
   const handleLoadClick = useCallback(
@@ -458,6 +545,7 @@ function SaveDataPanelDialog({
   const closeMenu = useCallback(() => setMenuSlot(null), []);
 
   const handleConfirmAction = useCallback(() => {
+    invalidateSaveRetry();
     if (!confirmIntent) {
       return;
     }
@@ -470,16 +558,17 @@ function SaveDataPanelDialog({
       if (confirmIntent.purpose === 'copy') runCopy(confirmIntent.source, confirmIntent.slotIndex);
       else runSaveToSlot(confirmIntent.slotIndex);
     }
-  }, [confirmIntent, runClear, runCopy, runLoad, runQuickSave, runSaveToSlot]);
+  }, [confirmIntent, invalidateSaveRetry, runClear, runCopy, runLoad, runQuickSave, runSaveToSlot]);
 
   // Escape leaves move/pick mode first; ModalShell skips an Escape that was already handled.
   const handlePanelKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== 'Escape' || event.defaultPrevented || mode.type === 'browse') return;
       event.preventDefault();
+      invalidateSaveRetry();
       exitMode();
     },
-    [exitMode, mode.type]
+    [exitMode, invalidateSaveRetry, mode.type]
   );
 
   // ── Per-card action, note and overlay for the current mode ──
@@ -586,7 +675,7 @@ function SaveDataPanelDialog({
   return (
     <>
       <ModalShell
-        onClose={onClose}
+        onClose={closePanel}
         labelledBy={titleId}
         describedBy={bodyId}
         className="save-panel"
@@ -595,11 +684,17 @@ function SaveDataPanelDialog({
         initialFocus={focusCloseButton}
       >
         {/* display: contents, so the sections below stay the dialog's flex children. */}
-        <div className="save-panel-content" onKeyDown={handlePanelKeyDown}>
+        <div
+          className="save-panel-content"
+          onClickCapture={handlePanelInteractionCapture}
+          onKeyDownCapture={handlePanelInteractionCapture}
+          onInputCapture={invalidateSaveRetry}
+          onKeyDown={handlePanelKeyDown}
+        >
           <header className="save-panel-header">
             <div className="save-panel-header-top">
               <h2 id={titleId} className="save-panel-title">{t('saveDataSlots')}</h2>
-              <button type="button" className="save-panel-close" onClick={onClose} aria-label={t('closeSaveDataPanel')}>
+              <button type="button" className="save-panel-close" onClick={closePanel} aria-label={t('closeSaveDataPanel')}>
                 <X size={16} aria-hidden="true" />
               </button>
             </div>

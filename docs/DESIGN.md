@@ -515,6 +515,15 @@ Error toasts normalized from runtime errors:
 - Generic localStorage/persistence failure
 - Generic unexpected save failure
 
+Explicit save, quick-save, copy, and save-before-replacement actions report success only after the
+storage adapter confirms the write (or confirms durable equality). A failed write keeps the live
+trip and panel controls available and shows the existing assertive error toast with a localized
+Retry action. Retry repeats the same operation; replacement or reset follows only after a confirmed
+write. Failure copy must not suggest refreshing, because the current trip may exist only in memory.
+Failure toasts use the shared toast placement and focus treatment; do not add an overlay or
+decorative alert for this state. Retry is one-shot and is invalidated when the panel closes, the trip
+or target slot changes, or the user starts another operation.
+
 ### 10.3 Destructive Action Confirmation
 
 Confirmation modal required for:
