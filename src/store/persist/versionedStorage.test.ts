@@ -18,6 +18,21 @@ describe('createVersionedStorage', () => {
   beforeEach(() => { vi.restoreAllMocks(); localStorage.clear(); resetVersionedStorageSession(); });
   afterEach(() => { resetVersionedStorageSession(); });
 
+  it('blocks writes after a failed hydration read until a successful rehydration', async () => {
+    const original = envelope(baseState);
+    localStorage.setItem(key, original);
+    const storage = createVersionedStorage(config());
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('unavailable'); });
+    expect(await storage.getItem(key)).toBeNull();
+    read.mockRestore();
+    const next = { state: { count: 2, label: 'next' }, version: 1 };
+    expect(writeConfirmed(key, next)).toEqual({ ok: false, reason: 'blocked' });
+    storage.setItem(key, next);
+    expect(localStorage.getItem(key)).toBe(original);
+    expect(await storage.getItem(key)).toEqual({ state: baseState, version: 1 });
+    expect(writeConfirmed(key, next)).toEqual({ ok: true, result: 'written' });
+  });
+
   it('confirms equality without a write and refuses unequal or unreadable data', () => {
     const value = { state: baseState, version: 1 };
     localStorage.setItem(key, JSON.stringify(value));

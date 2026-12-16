@@ -931,3 +931,5 @@ Definition of done for design-affecting changes:
 | 1.6 | Unreleased | Added the clearable text input rule (8.9.1): every free-text input shows an X clear button when it has a value. |
 | 1.7 | Unreleased | Merged `STYLE-GUIDE.md` into this document as Section 13 (Implementation Patterns) and renamed the document `DESIGN.md`. |
 | 1.8 | Unreleased | Edit-row text controls use a 16px minimum font size on narrow screens to avoid mobile focus zoom while keeping viewport zoom enabled. |
+
+The New Trip confirmation rechecks a saved trip before resetting; if the saved data cannot be verified, it offers the save and explicit discard choices.

@@ -9,6 +9,7 @@ import { storageKey, type StoreId } from './keys';
 
 const effectiveState = new Map<string, Record<string, unknown>>();
 const blockedKeys = new Set<string>();
+const unreadKeys = new Set<string>();
 const suppressedWrites = new Map<string, string>();
 
 export function withoutPersistWrite<T>(name: string, value: unknown, action: () => T): T {
@@ -21,7 +22,7 @@ export function withoutPersistWrite<T>(name: string, value: unknown, action: () 
 }
 
 export function verifyConfirmed<P extends object>(name: string, value: StorageValue<P>): StorageWriteResult {
-  if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+  if (blockedKeys.has(name) || unreadKeys.has(name)) return { ok: false, reason: 'blocked' };
   try {
     const existing = rawGet(name);
     if (!existing.ok || existing.value !== JSON.stringify(value)) return { ok: false, reason: 'io' };
@@ -30,7 +31,7 @@ export function verifyConfirmed<P extends object>(name: string, value: StorageVa
 }
 
 export function writeConfirmed<P extends object>(name: string, value: StorageValue<P>): StorageWriteResult {
-  if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+  if (blockedKeys.has(name) || unreadKeys.has(name)) return { ok: false, reason: 'blocked' };
   let serialized: string;
   try { serialized = JSON.stringify(value); } catch { return { ok: false, reason: 'io' }; }
   const existing = rawGet(name);
@@ -73,6 +74,7 @@ export function readPeerState(id: StoreId): Record<string, unknown> | null {
 export function resetVersionedStorageSession(): void {
   effectiveState.clear();
   blockedKeys.clear();
+  unreadKeys.clear();
 }
 
 export function createVersionedStorage<P extends object>(config: PersistedStoreConfig<unknown, P>): PersistStorage<P> {
@@ -80,7 +82,8 @@ export function createVersionedStorage<P extends object>(config: PersistedStoreC
     getItem(name): StorageValue<P> | null {
       for (let attempt = 0; attempt <= 2; attempt += 1) {
         const read = rawGet(name);
-        if (!read.ok) return null;
+        if (!read.ok) { unreadKeys.add(name); return null; }
+        unreadKeys.delete(name);
         if (read.value === null) {
           const missing = config.migrateMissing?.(context()) ?? null;
           if (missing !== null) {
@@ -173,7 +176,7 @@ export function createVersionedStorage<P extends object>(config: PersistedStoreC
         suppressedWrites.delete(name);
         return;
       }
-      if (blockedKeys.has(name)) {
+      if (blockedKeys.has(name) || unreadKeys.has(name)) {
         issue(config, 'writes-blocked', 'blocked');
         return;
       }
@@ -191,6 +194,7 @@ export function createVersionedStorage<P extends object>(config: PersistedStoreC
     removeItem(name) {
       effectiveState.delete(name);
       blockedKeys.delete(name);
+      unreadKeys.delete(name);
       rawRemove(name);
     },
   };

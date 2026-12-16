@@ -177,6 +177,15 @@ export default function TripToolbar() {
   }, [clearSaveContinuation]);
 
   const handleStartFreshWithoutSaving = useCallback(() => {
+    if (tripSaveStatus?.type === 'saved') {
+      const store = useSaveSlotStore.getState();
+      const trip = useTripStore.getState();
+      const status = getTripSaveStatus(store.slots, trip.getSnapshot(), trip.isDirty);
+      if (status.type !== 'saved' || !store.verifySavedSlot(status.slotIndex).ok) {
+        setTripSaveStatus(status.type === 'saved' ? { type: 'unsaved-changes', slotIndex: status.slotIndex } : status);
+        return;
+      }
+    }
     const dateDraftError = useTripStore.getState().dateDraftError;
     if (dateDraftError) {
       pushToast({ type: 'warning', title: t('tripDatesNeedAttention'), message: t('discardDateDraftWarning') });
@@ -185,7 +194,7 @@ export default function TripToolbar() {
     clearSaveContinuation();
     resetTrip();
     setShowReset(false);
-  }, [clearSaveContinuation, pushToast, resetTrip, t]);
+  }, [clearSaveContinuation, pushToast, resetTrip, t, tripSaveStatus]);
 
   const handleCancelNewTripDecision = useCallback(() => {
     savePanelOpenedFromNewTripRef.current = false;

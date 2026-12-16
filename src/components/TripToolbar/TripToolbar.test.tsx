@@ -96,7 +96,7 @@ const mockSaveStoreState: {
   slots: Array<SaveSlot | null>;
   labels: string[];
   saveToSlot: ReturnType<typeof vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>>;
-  verifySavedSlot: () => { ok: true; result: 'equal' };
+  verifySavedSlot: ReturnType<typeof vi.fn<() => { ok: true; result: 'equal' } | { ok: false; reason: 'io' }>>;
   loadFromSlot: ReturnType<typeof vi.fn<(slotIndex: number) => TripSnapshot | null>>;
   clearSlot: ReturnType<typeof vi.fn<(slotIndex: number) => void>>;
   swapSlots: ReturnType<typeof vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>>;
@@ -105,7 +105,7 @@ const mockSaveStoreState: {
   slots: [null, null, null],
   labels: ['Slot 1', 'Slot 2', 'Slot 3'],
   saveToSlot: vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>(),
-  verifySavedSlot: () => ({ ok: true, result: 'equal' }),
+  verifySavedSlot: vi.fn<() => { ok: true; result: 'equal' } | { ok: false; reason: 'io' }>(() => ({ ok: true, result: 'equal' })),
   loadFromSlot: vi.fn<(slotIndex: number) => TripSnapshot | null>(),
   clearSlot: vi.fn<(slotIndex: number) => void>(),
   swapSlots: vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>(),
@@ -329,6 +329,20 @@ describe('TripToolbar', () => {
 
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
     expect(mockSaveStoreState.saveToSlot).not.toHaveBeenCalled();
+  });
+
+  it('does not reset when the saved envelope disappears while the decision is open', () => {
+    mockSaveStoreState.slots[0] = createSlot(baseSnapshot, 0);
+    render(<TripToolbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
+    localStorage.setItem('travel-toolkit-save-slots', 'saved');
+    mockSaveStoreState.verifySavedSlot.mockImplementationOnce(() => localStorage.getItem('travel-toolkit-save-slots') === null
+      ? { ok: false, reason: 'io' } : { ok: true, result: 'equal' });
+    localStorage.removeItem('travel-toolkit-save-slots');
+    fireEvent.click(screen.getByRole('button', { name: /^Start New Trip$/ }));
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+    expect(mockSaveStoreState.saveToSlot).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save & Start New Trip' })).toBeInTheDocument();
   });
 
   it('identifies the last saved slot when the active snapshot has changed', () => {

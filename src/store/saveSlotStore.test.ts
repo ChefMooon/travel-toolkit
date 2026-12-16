@@ -45,6 +45,20 @@ describe('saveSlotStore', () => {
     localStorage.clear();
   });
 
+  it('rejects an outer save when a subscriber replaces its target during publication', () => {
+    let nested = false;
+    const unsubscribe = useSaveSlotStore.subscribe((state) => {
+      if (!nested && state.slots[0]) {
+        nested = true;
+        expect(state.saveToSlot(0, { ...baseSnapshot, tripName: 'Replacement' }).ok).toBe(true);
+      }
+    });
+    try {
+      expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot)).toEqual({ ok: false, reason: 'io' });
+      expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Replacement');
+    } finally { unsubscribe(); }
+  });
+
   it('v160 slots migrate once: backup, v2 ids, provenance metadata, and derived fields omitted from storage', async () => {
     seedPersisted(FIXTURE_KEYS.saveSlots, V160_SLOTS, V160_VERSIONS.saveSlots);
     const original = localStorage.getItem(FIXTURE_KEYS.saveSlots);

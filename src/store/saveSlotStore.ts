@@ -458,6 +458,7 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
         const result = writeConfirmed(storageKey('saveSlots'), envelope);
         if (!result.ok) return result;
         withoutPersistWrite(storageKey('saveSlots'), envelope, () => set({ slots, labels }));
+        if (get().slots[slotIndex] !== slot) return { ok: false, reason: 'io' };
         if (adopted) workingTripBridge?.adoptMeta(adopted);
         return result;
       },
