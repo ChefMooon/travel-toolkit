@@ -1,13 +1,13 @@
 ---
 name: trip-storage-stale-write-protection
 type: orc-plan
-status: APPROVED
+status: STOPPED
 source_brainstorm: none
 planner: gpt-6.1-terra
-implementer: none
-dispatch: none
+implementer: codex gpt-6.1-terra
+dispatch: ctx_05ba2a681496
 created: 2026-12-15
-phases: 0/3
+phases: 1/3
 size: L
 files: 29
 plan_time: n/a
@@ -77,5 +77,19 @@ Run `npm run typecheck`, `npm test -- --run`, `npm run i18n:check`, `npm run cap
 - Owner approved the plan for commit.
 - Requested planner `gpt-6.1-terra`. Effective model and effort were not independently available.
 - Planning time and usage `n/a`.
+
+### 2. Implementer started (2026-12-16)
+
+- Codex gpt-6.1-terra medium (requested = effective pending), dispatch ctx_05ba2a681496, pre-start probe codex session 15%, weekly 46%. Owner rule: no astra.
+- Run per phase (one commit per verified phase); P1 first, includes the extra acceptance item (rehydrate after failed read).
+
+### 3. P1 done and committed c514aff (2026-12-16)
+
+- Codex terra (Luna subagents) implemented; Hydrogen review fixes-needed (F1-F4: rehydrate conflict reporting, needsHydration, weak failed-read test, pending counters), fixed by Codex, Hydrogen re-review clean. Extra acceptance: failed read blocks writes; explicit retry recovers when no edits preceded; edits made after a failed read stay blocked as sticky conflict (never overwritten), P2 owns recovery UX. Full suite 1699 pass + one load-flaky blog-navigation timeout (passed alone).
+- Codex session 15% -> 54%.
+
+### 4. Stopped at owner request (2026-12-16)
+
+- P2 started and its uncommitted edits reverted by explicit path; Codex dispatch ctx_67836c30dfd9 stopped. Resume at P2.
 
 <!-- run-log-end -->
