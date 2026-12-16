@@ -4,8 +4,8 @@ type: orc-plan
 status: STOPPED
 source_brainstorm: none
 planner: gpt-6.1-terra
-implementer: codex gpt-6.1-terra
-dispatch: ctx_05ba2a681496
+implementer: codex gpt-6.1-terra (P2 partial); antigravity gemini-4-hydrogen (P2 fixes, P3)
+dispatch: ctx_210899ad4548
 created: 2026-12-15
 phases: 1/3
 size: L
@@ -91,5 +91,40 @@ Run `npm run typecheck`, `npm test -- --run`, `npm run i18n:check`, `npm run cap
 ### 4. Stopped at owner request (2026-12-16)
 
 - P2 started and its uncommitted edits reverted by explicit path; Codex dispatch ctx_67836c30dfd9 stopped. Resume at P2.
+
+### 5. Resumed, status in progress (2026-12-16)
+
+- Owner approval "Resume." (Gina item 474). Fresh Codex gpt-6.1-terra medium dispatch for P2 then P3; Hydrogen reviews. Pre-start probe codex session 0%, weekly 53%. No Astra.
+
+### 6. P2 implementer started (2026-12-16)
+
+- Codex gpt-6.1-terra medium, dispatch ctx_656974e06418 (fresh). P2 only; P3 follows after review and commit.
+
+### 7. P2 report: partial (2026-12-16)
+
+- Codex terra + luna_phase_2 implemented P2 (SaveDataPanel, Topbar, TripToolbar, root guard, i18n x4, DESIGN, CHANGELOG). Focused 249 pass, typecheck, i18n:check, build pass; full suite 45 failures in 6 files (tripStore migration/quarantine among them). Sent fix round 1 to same dispatch. Extra files touched: vitest.setup.ts, src/store/persist/durability.ts.
+
+### 8. P2 fix round 1 done; Hydrogen review started (2026-12-16)
+
+- Fix round: legacy sync saveToSlot bypass migrated (my answer: plan requires all callers migrated, no unlocked fallback); tripStore, persistedData.characterization, saveSlotStore tests fixed. Full suite 160 files / 1707 pass, typecheck, i18n:check, build, diff --check pass; no lint script. Deviations: vitest.setup.ts (fake Web Locks), src/store/persist/durability.ts.
+- Reviewer: antigravity gemini-4-hydrogen, dispatch ctx_4b2fbb65db79. Codex usage after P2: session 81%, weekly 65%.
+
+### 9. P2 review round 1: Hydrogen fixes-needed (2026-12-16)
+
+- Reviewer antigravity gemini-4-hydrogen (ctx_4b2fbb65db79). Typecheck, i18n:check, focused 249 pass. Findings: F1 editSlotStateCoordinated unchanged() always false after setState; F2 clear/move/rename-trip miss mapped reason; F3 continuation/New Trip reset after cancel during lock wait; F4 no recovery for failed hydrate read plus duplicate toast; F5 (minor) sync verifySavedSlot and unused sync mutators; F6 (minor) weak guard/quarantine tests. extra files vitest.setup.ts and durability.ts judged justified. All six sent to the same Codex dispatch (fix round 2 of P2 overall).
+
+### 10. Codex usage limit hit mid-P2 (2026-12-16)
+
+- Codex hit its session limit while applying the six review fixes (dispatch ctx_019d632c65a4); Orca auto-continues it at 22:31Z (5:31 PM local). P2 is uncommitted (not a committed boundary), so the owner fallback (stop at a committed boundary, switch to a Hydrogen implementer reviewed by Claude Sonnet) does not apply cleanly. Asked coordinator.
+
+### 11. Model change: Codex stopped, Hydrogen implementer (2026-12-16)
+
+- Coordinator chose the standing fallback (Codex out of allowance). Codex dispatch ctx_019d632c65a4 stopped so its 5:31 PM auto-continue cannot touch the tree. P2 model split: Codex terra + luna (implementation and fix round 1), Hydrogen (F1-F6 and remainder, dispatch ctx_210899ad4548, no effort passed). P3 model: Hydrogen unless the owner confirms Codex. Review: Claude Sonnet read-only (orc-phase-verifier).
+
+### 12. Hydrogen P2 fixes done; stopped by owner Codex-only rule (2026-12-16)
+
+- Hydrogen implementer (ctx_210899ad4548) reported F1-F6 fixed: typecheck, i18n:check, git diff --check, build, full suite 160 files / 1734 pass. Sonnet read-only review was started and stopped before a verdict, so P2 is NOT verified or reviewed.
+- Owner rule: only Codex implements; Hydrogen and Sonnet review read-only. Parked, not committed: the whole uncommitted P2 tree saved as a patch at C:\Users\justi\.claude\parked-patches\travel-38-p2\p2-tracked.patch (37 tracked files; git apply to restore) plus durability.ts beside it, then reverted by applying the patch in reverse. Tree is back at 0347056.
+- Resume point: P2 (Codex, from 5:31 PM). Restore the patch (git apply the patch and copy durability.ts to src/store/persist/durability.ts) or restart P2 clean; then run the read-only review, commit P2, then P3. The F1-F6 fixes in the patch were written by Hydrogen, so Codex should re-verify them.
 
 <!-- run-log-end -->
