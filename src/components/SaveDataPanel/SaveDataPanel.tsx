@@ -4,7 +4,7 @@ import Modal, { ModalShell } from '@/components/Modal';
 import { useToastHost } from '@/components/ToastViewport';
 import { clearImportedTripGuard } from '@/store/importedTripGuard';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
-import { recordSlotUndo } from '@/store/slotUndo';
+import type { SlotUndoHandle } from '@/store/slotUndo';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
 import { useTripSaveStatus } from '@/store/useTripSaveStatus';
@@ -21,7 +21,7 @@ import ExportPopover from './ExportPopover';
 import ImportConfirmDialog from './ImportConfirmDialog';
 import type { InlineEditableTextHandle } from './InlineEditableText';
 import PanelModeBanner from './PanelModeBanner';
-import { quickSaveActiveTrip, saveActiveTripToSlot, saveCopy, undoSlotWrite } from './saveActions';
+import { editSaveSlot, quickSaveActiveTrip, saveActiveTripToSlot, saveCopy, undoSlotWrite } from './saveActions';
 import SlotCard, { type SlotCardAction, type SlotCardOverlay } from './SlotCard';
 import SlotList from './SlotList';
 import SlotMenu from './SlotMenu';
@@ -99,10 +99,6 @@ function SaveDataPanelDialog({
   const slots = useSaveSlotStore((s) => s.slots);
   const labels = useSaveSlotStore((s) => s.labels ?? []);
   const loadFromSlot = useSaveSlotStore((s) => s.loadFromSlot);
-  const clearSlot = useSaveSlotStore((s) => s.clearSlot);
-  const swapSlots = useSaveSlotStore((s) => s.swapSlots);
-  const renameSlot = useSaveSlotStore((s) => s.renameSlot);
-  const renameSlotTrip = useSaveSlotStore((s) => s.renameSlotTrip);
 
   const tripName = useTripStore((s) => s.tripName);
   const tripId = useTripStore((s) => s.tripId);
@@ -241,12 +237,12 @@ function SaveDataPanelDialog({
     saveRetryGenerationRef.current += 1;
   }, []);
 
-  const showSaveFailure = useCallback((retry: () => void, copy = false, canRetry: () => boolean = () => true) => {
+  const showSaveFailure = useCallback((retry: () => void, copy = false, canRetry: () => boolean = () => true, reason?: 'conflict' | 'unavailable') => {
     const generation = saveRetryGenerationRef.current;
     pushToast({
       type: 'error',
       title: t(copy ? 'copyFailedTitle' : 'tripSaveFailedTitle'),
-      message: t('tripSaveFailedMessage'),
+      message: t(reason === 'conflict' ? 'tripSaveConflictMessage' : reason === 'unavailable' ? 'tripSaveUnavailableMessage' : 'tripSaveFailedMessage'),
       action: {
         label: t('retry'),
         onAction: () => {
@@ -275,6 +271,12 @@ function SaveDataPanelDialog({
   }, [invalidateSaveRetry, t]);
 
   useEffect(() => () => invalidateSaveRetry(), [invalidateSaveRetry]);
+  useEffect(() => {
+    if (state !== 'open') {
+      invalidateSaveRetry();
+      saveContinuationCancelledRef.current = true;
+    }
+  }, [invalidateSaveRetry, state]);
 
   // Save-continuation contract: after a write of live-trip data, finish the caller's flow (e.g.
   // "Save & start new trip") when it is armed and not cancelled; otherwise confirm with a toast.
@@ -294,27 +296,30 @@ function SaveDataPanelDialog({
   // Quick save to the home slot (header strip and the home card). saveActions shows the toast
   // with Undo unless a continuation takes over.
   const runQuickSave = useCallback(
-    (confirmed = false, retryContinuation = false) => {
+    async (confirmed = false, retryContinuation = false) => {
       invalidateSaveRetry();
       const armed = continuationArmed();
       const snapshot = useTripStore.getState().getSnapshot();
       const home = useSaveSlotStore.getState().slots[homeSlotIndex] ?? null;
-      const result = quickSaveActiveTrip({ confirmed, notify: !armed && !retryContinuation });
+      const result = await quickSaveActiveTrip({ confirmed, notify: !armed && !retryContinuation });
       if (result.type === 'needs-confirm') {
         setConfirmIntent({ type: 'imported-quick-save', slotIndex: result.slotIndex });
       } else if (result.type === 'no-home') {
         enterPick('live', 'save');
       } else if (result.type === 'failed') {
+        const resumeContinuation = continuationArmed();
         clearContinuationForFailedWrite();
         showSaveFailure(
-          () => runQuickSave(confirmed, retryContinuation || armed),
+          () => {
+            if (resumeContinuation) saveContinuationCancelledRef.current = false;
+            void runQuickSave(confirmed, resumeContinuation);
+          },
           false,
           () => JSON.stringify(useTripStore.getState().getSnapshot()) === JSON.stringify(snapshot)
-            && JSON.stringify(useSaveSlotStore.getState().slots[homeSlotIndex] ?? null) === JSON.stringify(home)
+            && JSON.stringify(useSaveSlotStore.getState().slots[homeSlotIndex] ?? null) === JSON.stringify(home),
+          result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined
         );
-      } else if (retryContinuation && (result.type === 'saved' || result.type === 'already-saved')) {
-        onSaveComplete?.();
-      } else if (armed && (result.type === 'saved' || result.type === 'already-saved')) {
+      } else if (continuationArmed() && (result.type === 'saved' || result.type === 'already-saved')) {
         // Already saved means nothing is at risk, so the continuation may proceed as well.
         onSaveComplete?.();
       }
@@ -323,24 +328,28 @@ function SaveDataPanelDialog({
   );
 
   const runSaveToSlot = useCallback(
-    (slotIndex: number, retryContinuation = false) => {
+    async (slotIndex: number, retryContinuation = false) => {
       invalidateSaveRetry();
       const snapshot = useTripStore.getState().getSnapshot();
       const targetBefore = useSaveSlotStore.getState().slots[slotIndex] ?? null;
-      const result = saveActiveTripToSlot(slotIndex);
+      const result = await saveActiveTripToSlot(slotIndex);
       if (result.type === 'duplicate') {
         setDuplicate({ homeIndex: result.slotIndex, targetIndex: slotIndex });
         return;
       }
       if (result.type !== 'saved') {
         if (result.type === 'failed') {
-          const resumeContinuation = retryContinuation || continuationArmed();
+          const resumeContinuation = continuationArmed();
           clearContinuationForFailedWrite();
           showSaveFailure(
-            () => runSaveToSlot(slotIndex, resumeContinuation),
+            () => {
+              if (resumeContinuation) saveContinuationCancelledRef.current = false;
+              void runSaveToSlot(slotIndex, resumeContinuation);
+            },
             false,
             () => JSON.stringify(useTripStore.getState().getSnapshot()) === JSON.stringify(snapshot)
-              && JSON.stringify(useSaveSlotStore.getState().slots[slotIndex] ?? null) === JSON.stringify(targetBefore)
+              && JSON.stringify(useSaveSlotStore.getState().slots[slotIndex] ?? null) === JSON.stringify(targetBefore),
+            result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined
           );
         }
         return;
@@ -348,14 +357,14 @@ function SaveDataPanelDialog({
       dispatchMode({ type: 'browse' });
       // The pressed control (an empty card's blank or a pick action) is gone or replaced, so focus
       // moves to the saved card's menu button rather than falling back to <body>.
-      if (retryContinuation) onSaveComplete?.();
+      if (retryContinuation && continuationArmed()) onSaveComplete?.();
       else if (!completeLiveSave(slotIndex)) setPendingFocus({ type: 'menu', slotIndex });
     },
     [clearContinuationForFailedWrite, completeLiveSave, continuationArmed, dispatchMode, invalidateSaveRetry, onSaveComplete, showSaveFailure]
   );
 
   const runCopy = useCallback(
-    (source: PickSource, targetIndex: number, retryContinuation = false) => {
+    async (source: PickSource, targetIndex: number) => {
       invalidateSaveRetry();
       const targetBefore = useSaveSlotStore.getState().slots[targetIndex] ?? null;
       let sourceSnapshot;
@@ -380,27 +389,35 @@ function SaveDataPanelDialog({
         sourceSnapshot = slot.data;
       }
 
-      const result = saveCopy(sourceSnapshot, targetIndex);
+      const sourceSerialized = JSON.stringify(sourceSnapshot);
+      const sourceCurrent = () => JSON.stringify(source === 'live'
+        ? useTripStore.getState().getSnapshot()
+        : useSaveSlotStore.getState().slots[source.slotIndex]?.data) === sourceSerialized;
+      const result = await saveCopy(sourceSnapshot, targetIndex, sourceCurrent);
       if (!result.ok) {
-        const resumeContinuation = retryContinuation || (source === 'live' && continuationArmed());
+        const resumeContinuation = source === 'live' && continuationArmed();
         clearContinuationForFailedWrite();
         const sourceBefore = source === 'live'
           ? useTripStore.getState().getSnapshot()
           : useSaveSlotStore.getState().slots[source.slotIndex]?.data;
         showSaveFailure(
-          () => runCopy(source, targetIndex, resumeContinuation),
+          () => {
+            if (resumeContinuation) saveContinuationCancelledRef.current = false;
+            void runCopy(source, targetIndex);
+          },
           true,
           () => JSON.stringify(source === 'live'
             ? useTripStore.getState().getSnapshot()
             : useSaveSlotStore.getState().slots[source.slotIndex]?.data) === JSON.stringify(sourceBefore)
-            && JSON.stringify(useSaveSlotStore.getState().slots[targetIndex] ?? null) === JSON.stringify(targetBefore)
+            && JSON.stringify(useSaveSlotStore.getState().slots[targetIndex] ?? null) === JSON.stringify(targetBefore),
+          result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined
         );
         return;
       }
       dispatchMode({ type: 'browse' });
       // A copy of the live trip keeps its data safe, so it may finish a continuation; a copy of
       // another slot does not save the live trip and never does.
-      if (source === 'live' && (retryContinuation || continuationArmed())) {
+      if (source === 'live' && continuationArmed()) {
         onSaveComplete?.();
         return;
       }
@@ -442,29 +459,42 @@ function SaveDataPanelDialog({
   );
 
   const runClear = useCallback(
-    (slotIndex: number) => {
+    async (slotIndex: number) => {
       invalidateSaveRetry();
-      clearSlot(slotIndex);
+      const before = useSaveSlotStore.getState();
+      const result = await editSaveSlot('clear', slotIndex);
+      if (!result.ok) {
+        showSaveFailure(() => { void runClear(slotIndex); }, false,
+          () => useSaveSlotStore.getState().slots === before.slots && useSaveSlotStore.getState().labels === before.labels,
+          result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined);
+        return;
+      }
       pushToast({
         type: 'success',
         title: t('slotClearedTitle'),
         message: t('slotClearedMessage', { slot: labelOf(slotIndex) }),
       });
     },
-    [clearSlot, invalidateSaveRetry, labelOf, pushToast, t]
+    [editSaveSlot, invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
   );
 
   // Move/swap: no confirm, an Undo toast instead. Labels stay with their positions.
   const runMove = useCallback(
-    (fromIndex: number, toIndex: number) => {
+    async (fromIndex: number, toIndex: number) => {
       invalidateSaveRetry();
       const store = useSaveSlotStore.getState();
+      const before = { slots: store.slots, labels: store.labels };
       const targetFilled = Boolean(store.slots[toIndex]);
       const movedName = store.slots[fromIndex]?.tripName || t('untitledTrip');
-      const handle = recordSlotUndo(() => {
-        swapSlots(fromIndex, toIndex);
-        return true;
-      });
+      const result = await editSaveSlot('swap', fromIndex, toIndex);
+      if (!result.ok) {
+        showSaveFailure(() => { void runMove(fromIndex, toIndex); }, false,
+          () => useSaveSlotStore.getState().slots === before.slots && useSaveSlotStore.getState().labels === before.labels,
+          result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined);
+        return;
+      }
+      const after = useSaveSlotStore.getState();
+      const handle: SlotUndoHandle = { before, after: { slots: after.slots, labels: after.labels } };
       dispatchMode({ type: 'browse' });
       setPendingFocus({ type: 'menu', slotIndex: toIndex });
       if (!handle) return;
@@ -474,10 +504,10 @@ function SaveDataPanelDialog({
         message: targetFilled
           ? t('swappedSlots', { first: labelOf(fromIndex), second: labelOf(toIndex) })
           : t('movedToSlot', { trip: movedName, slot: labelOf(toIndex) }),
-        action: { label: t('undo'), onAction: () => { undoSlotWrite(handle); } },
+        action: { label: t('undo'), onAction: () => { void undoSlotWrite(handle); } },
       });
     },
-    [dispatchMode, invalidateSaveRetry, labelOf, pushToast, swapSlots, t]
+    [dispatchMode, editSaveSlot, invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
   );
 
   const handleLoadClick = useCallback(
@@ -496,19 +526,41 @@ function SaveDataPanelDialog({
   // before, it is marked clean again so the rename alone never reads as "unsaved changes"; when the
   // live trip was dirty, its dirty flag is left as it is.
   const handleRenameTrip = useCallback(
-    (slotIndex: number, name: string) => {
+    async (slotIndex: number, name: string) => {
+      invalidateSaveRetry();
       const slot = useSaveSlotStore.getState().slots[slotIndex];
       if (!slot) return;
       const trip = useTripStore.getState();
       const isLive = sameTrip(refOfSlot(slot), { tripId: trip.tripId, uuid: trip.meta?.uuid });
       const wasCleanAndSaved = isLive && !trip.isDirty && status.type === 'saved' && status.slotIndex === slotIndex;
-      if (!renameSlotTrip(slotIndex, name)) return;
+      const snapshotBefore = JSON.stringify(trip.getSnapshot());
+      const slotBefore = useSaveSlotStore.getState().slots[slotIndex] ?? null;
+      const result = await editSaveSlot('rename-trip', slotIndex, undefined, name,
+        () => JSON.stringify(useTripStore.getState().getSnapshot()) === snapshotBefore);
+      if (!result.ok) {
+        showSaveFailure(() => { void handleRenameTrip(slotIndex, name); }, false,
+          () => JSON.stringify(useSaveSlotStore.getState().slots[slotIndex] ?? null) === JSON.stringify(slotBefore)
+            && JSON.stringify(useTripStore.getState().getSnapshot()) === snapshotBefore,
+          result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined);
+        return;
+      }
       if (!isLive) return;
       trip.setTripName(useSaveSlotStore.getState().slots[slotIndex]?.tripName ?? name);
       if (wasCleanAndSaved) useTripStore.getState().markClean();
     },
-    [renameSlotTrip, status]
+    [editSaveSlot, invalidateSaveRetry, showSaveFailure, status]
   );
+
+  const handleRenameSlot = useCallback(async (slotIndex: number, label: string) => {
+    invalidateSaveRetry();
+    const slotBefore = useSaveSlotStore.getState().slots[slotIndex] ?? null;
+    const labelBefore = useSaveSlotStore.getState().labels[slotIndex];
+    const result = await editSaveSlot('rename', slotIndex, undefined, label);
+    if (!result.ok) showSaveFailure(() => { void handleRenameSlot(slotIndex, label); }, false,
+      () => useSaveSlotStore.getState().slots[slotIndex] === slotBefore
+        && useSaveSlotStore.getState().labels[slotIndex] === labelBefore,
+      result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined);
+  }, [editSaveSlot, invalidateSaveRetry, showSaveFailure]);
 
   // ── Import: the button opens the file picker at once; the rate mode is chosen in the confirm step ──
   const handleImportClick = useCallback(() => {
@@ -748,7 +800,7 @@ function SaveDataPanelDialog({
                     tripNameRef={(handle) => { tripNameRefs.current[slotIndex] = handle; }}
                     seatRef={(handle) => { seatRefs.current[slotIndex] = handle; }}
                     onRenameTrip={(name) => handleRenameTrip(slotIndex, name)}
-                    onRenameSlot={(label) => renameSlot(slotIndex, label)}
+                    onRenameSlot={(label) => { void handleRenameSlot(slotIndex, label); }}
                     editHintId={editHintId}
                     drawerOpen={drawerSlot === slotIndex && slot !== null}
                     onDrawerToggle={(open) => setDrawerSlot(open ? slotIndex : null)}

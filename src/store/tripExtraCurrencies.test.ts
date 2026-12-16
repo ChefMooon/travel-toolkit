@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTripSaveStatus, normalizePersistedSaveSlotState, useSaveSlotStore } from './saveSlotStore';
 import { useTripStore } from './tripStore';
 import { useToastStore } from './toastStore';
 import { normalizeExtraCurrencies, SAVE_SLOT_SCHEMA_VERSION, type CostEntry, type TripSnapshot } from './types';
 import { hasUnsavedWork } from './useTripSaveStatus';
+import { whenStoresHydrated } from './persist/hydration';
+import { resetCoordinatedStoreSession } from './persist/createPersistedStore';
+import { slotStateEnvelope } from './saveSlotStore';
+import { storageKey } from './persist/keys';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import { getPersistDurabilitySnapshot } from './persist/durability';
 
 const store = () => useTripStore.getState();
 
@@ -32,12 +38,22 @@ function addCost(currency: string): void {
   });
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  localStorage.clear();
+  resetCoordinatedStoreSession('trip');
+  resetCoordinatedStoreSession('saveSlots');
+  await whenStoresHydrated();
+  await useTripStore.persist.rehydrate();
+  await useSaveSlotStore.persist.rehydrate();
   store().resetTrip();
   store().markClean();
-  useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+  await vi.waitFor(() => expect(getPersistDurabilitySnapshot().split(':')[0]).toBe('0'));
+  resetCoordinatedStoreSession('trip');
+  await useTripStore.persist.rehydrate();
+  await vi.waitFor(() => expect(getPersistDurabilitySnapshot()).toBe('0:0'));
+  const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+  withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
   useToastStore.getState().clearToasts();
-  localStorage.clear();
 });
 
 describe('normalizeExtraCurrencies', () => {
@@ -133,6 +149,7 @@ describe('extra currency snapshots and persistence', () => {
   });
 
   it('normalizes extras from persisted trip data', async () => {
+    resetCoordinatedStoreSession('trip');
     localStorage.setItem('travel-toolkit-trip-data', JSON.stringify({
       state: { ...oldSnapshot(), extraCurrencies: [' jpy ', 'JPY', 'XYZ', null] },
       version: 0,
@@ -144,14 +161,14 @@ describe('extra currency snapshots and persistence', () => {
     expect(store().isDirty).toBe(false);
   });
 
-  it('survives save to slot, load from slot, and saved copies', () => {
+  it('survives save to slot, load from slot, and saved copies', async () => {
     store().addExtraCurrency('THB');
     store().addExtraCurrency('JPY');
     const snapshot = store().getSnapshot();
 
-    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot).ok).toBe(true);
+    expect((await useSaveSlotStore.getState().saveToSlot(0, snapshot)).ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[0]!.data.extraCurrencies).toEqual(['JPY', 'THB']);
-    const copy = useSaveSlotStore.getState().saveCopyToSlot(1, snapshot, []);
+    const copy = await useSaveSlotStore.getState().saveCopyToSlot(1, snapshot, []);
     expect(copy.ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[1]!.data.extraCurrencies).toEqual(['JPY', 'THB']);
 

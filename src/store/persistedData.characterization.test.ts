@@ -11,25 +11,43 @@ import { FIXTURE_KEYS, V160_CONSENT, V160_CURRENCY, V160_DISCLOSURE, V160_FORECA
 import { seedPersisted } from './persistTestHelpers';
 import { clearDataIssueLog, getDataIssueLog } from '@/lib/dataIssues';
 import { CORRUPT_TRIP_COUPLES_STRING, CORRUPT_TRIP_RATES, CORRUPT_TRIP_COSTS } from './persistedFixtures';
-import { resetVersionedStorageSession } from './persist';
+import { resetVersionedStorageSession, storageKey, whenStoresHydrated } from './persist';
+import { resetCoordinatedStoreSessions } from './persist/createPersistedStore';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import { getPersistDurabilitySnapshot, isPersistDurabilityUnsafe } from './persist/durability';
 
 const stores = [useTripStore, useSaveSlotStore, useSettingsStore, useTimezoneStore, useCurrencyStore, useForecastStore, useConsentStore, useDisclosureStore] as const;
 const fixtures = [V160_TRIP, V160_SLOTS, V160_SETTINGS, V160_TIMEZONE, V160_CURRENCY, V160_FORECAST, V160_CONSENT, V160_DISCLOSURE] as const;
 const ids = ['trip', 'saveSlots', 'settings', 'timezone', 'currency', 'forecast', 'consent', 'disclosure'] as const;
+const nativeSetItem = Storage.prototype.setItem;
 
-beforeEach(() => { localStorage.clear(); clearDataIssueLog(); });
-afterEach(() => {
-  resetVersionedStorageSession();
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  await whenStoresHydrated();
   localStorage.clear();
+  resetVersionedStorageSession();
+  resetCoordinatedStoreSessions();
+  clearDataIssueLog();
+  await useTripStore.persist.rehydrate();
+  await useSaveSlotStore.persist.rehydrate();
   useTripStore.getState().resetTrip();
   useTripStore.getState().markClean();
-  useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+  const emptySlots = { slots: [null, null, null] as [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+  withoutPersistWrite(storageKey('saveSlots'), { state: emptySlots, version: 2 }, () => useSaveSlotStore.setState(emptySlots));
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   useTimezoneStore.setState(useTimezoneStore.getInitialState(), true);
   useCurrencyStore.setState(useCurrencyStore.getInitialState(), true);
   useForecastStore.setState(useForecastStore.getInitialState(), true);
   useConsentStore.setState(useConsentStore.getInitialState(), true);
   useDisclosureStore.setState(useDisclosureStore.getInitialState(), true);
+  await vi.waitFor(() => expect(getPersistDurabilitySnapshot()).toBe('0:0'));
+  localStorage.clear();
+  resetVersionedStorageSession();
+  resetCoordinatedStoreSessions();
+});
+afterEach(() => {
+  resetVersionedStorageSession();
+  resetCoordinatedStoreSessions();
   localStorage.clear();
 });
 
@@ -156,11 +174,12 @@ describe('v1.6.0 persisted data characterization', () => {
     localStorage.setItem(key, raw);
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, name: string, value: string) {
       if (name === key) throw new Error('storage full');
-      return Storage.prototype.setItem.call(this, name, value);
+      return nativeSetItem.call(this, name, value);
     });
     await useTripStore.persist.rehydrate();
     expect(useTripStore.getState().tripName).toBe(LEGACY_TRIP_WITH_THEME.tripName);
     expect(localStorage.getItem(key)).toBe(raw);
+    expect(isPersistDurabilityUnsafe(['trip'])).toBe(true);
     setItem.mockRestore();
   });
   it('trip: a newer envelope is left untouched and later writes are blocked', async () => {
@@ -186,7 +205,7 @@ describe('v1.6.0 persisted data characterization', () => {
     seedPersisted(FIXTURE_KEYS.saveSlots, CORRUPT_SLOTS, V160_VERSIONS.saveSlots);
     await useSaveSlotStore.persist.rehydrate();
     expect(useSaveSlotStore.getState().slots[0]?.schemaVersion).toBe(99);
-    expect(useSaveSlotStore.getState().saveToSlot(2, { ...V160_TRIP, tripId: '888888' }).ok).toBe(true);
+    expect((await useSaveSlotStore.getState().saveToSlot(2, { ...V160_TRIP, tripId: '888888' })).ok).toBe(true);
     const stored = JSON.parse(localStorage.getItem(FIXTURE_KEYS.saveSlots) ?? 'null') as { state: { slots: Array<{ schemaVersion?: number } | null> } };
     expect(stored.state.slots[0]?.schemaVersion).toBe(99);
   });

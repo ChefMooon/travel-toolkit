@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, createRootRoute, useLocation, useBlocker } from '@tanstack/react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -20,13 +20,15 @@ import { useTripStore } from '@/store/tripStore';
 import { useDraftStore } from '@/store/draftStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { activateLanguage } from '@/i18n';
+import { getPersistDurabilitySnapshot, isPersistDurabilityUnsafe, subscribePersistDurability } from '@/store/persist/durability';
 
 function UnsavedChangesGuard() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const isDirty = useTripStore((s) => s.isDirty);
   const dirtyDrafts = useDraftStore((s) => s.dirtyDrafts);
-  const shouldWarn = isDirty || dirtyDrafts > 0;
+  useSyncExternalStore(subscribePersistDurability, getPersistDurabilitySnapshot, getPersistDurabilitySnapshot);
+  const shouldWarn = isDirty || dirtyDrafts > 0 || isPersistDurabilityUnsafe(['trip', 'saveSlots']);
   const isTripRoute = pathname === '/trip';
   const blocker = useBlocker({ shouldBlockFn: ({ current, next }) => current.pathname === '/trip' && next.pathname !== '/trip' && shouldWarn, enableBeforeUnload: () => isTripRoute && shouldWarn, withResolver: true });
   return blocker.status === 'blocked' ? <Modal icon={AlertTriangle} title={t('leaveUnsavedTitle')} body={t('leaveUnsavedBody')} cancelLabel={t('stay')} confirmLabel={t('leave')} onConfirm={blocker.proceed} onCancel={blocker.reset} /> : null;

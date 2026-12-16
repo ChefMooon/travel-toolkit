@@ -286,9 +286,10 @@ New Trip flow:
    and opens the existing Save Data Slots manager. The two dialogs are not
    shown together. **Start Fresh Without Saving** remains the explicit
    destructive choice.
-3. Saving to an empty slot saves immediately. An occupied slot requires
-   **Overwrite** and confirmation. Cancelling an overwrite or a rejected save
-   leaves the active trip unchanged and the manager open.
+3. Saving to an empty slot publishes only after coordinated storage confirms the
+   write. An occupied slot requires **Overwrite** and confirmation. Cancelling
+   an overwrite or a rejected save leaves the active trip unchanged and the
+   manager open.
 4. After a successful save, the manager closes, the active trip resets, and one
    contextual **Saved and started new trip** success notification is shown.
 5. Closing the manager without a successful save returns to the New Trip
@@ -548,6 +549,14 @@ No destructive action may execute without explicit confirmation.
   save-and-start continuation.
 - Cancelling an overwrite is not an error: the manager remains open and neither
   the slot nor active trip is changed.
+- A save that is waiting for cross-tab coordination stays unsaved until storage
+  confirms the write. Navigation away from Trip Cost remains guarded while that
+  write is pending or has failed; reload and close warnings use the browser's
+  before-unload prompt and never attempt asynchronous writes during unload.
+- A coordination conflict or unavailable Web Locks leaves the local edits and
+  workbook export available. Show the shared assertive error toast with a
+  specific explanation and retry action; never reload, overwrite, or fall back
+  to an unlocked write automatically.
 
 ## 11. Logo, Iconography, and Imagery
 

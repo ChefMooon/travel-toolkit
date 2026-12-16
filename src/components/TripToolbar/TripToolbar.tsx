@@ -14,6 +14,7 @@ import {
 import SaveDataPanel from '@/components/SaveDataPanel';
 import Tooltip from '@/components/Tooltip';
 import { useDraftStore } from '@/store/draftStore';
+import { isPersistDurabilityUnsafe } from '@/store/persist/durability';
 import SaveSplitButton, { type SavePanelMode } from './SaveSplitButton';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -74,6 +75,7 @@ export default function TripToolbar() {
   const [markupInput, setMarkupInput] = useState(String(globalMarkup));
   const saveContinuationArmedRef = useRef(false);
   const savePanelOpenedFromNewTripRef = useRef(false);
+  const newTripDecisionGenerationRef = useRef(0);
 
   useEffect(() => {
     setTripIdInput(tripId);
@@ -111,6 +113,7 @@ export default function TripToolbar() {
   }, [tripId, tripIdInput, setTripId]);
 
   const handleOpenNewTripDecision = useCallback(() => {
+    newTripDecisionGenerationRef.current += 1;
     setTripSaveStatus(getTripSaveStatus(slots, getSnapshot(), isDirty));
     setShowReset(true);
   }, [getSnapshot, isDirty, slots]);
@@ -123,6 +126,7 @@ export default function TripToolbar() {
   // Without a home slot the panel opens straight into choosing one. With a home slot it opens to
   // browse, as before: the home card's Save (or another slot) finishes the continuation there.
   const handleSaveAndStartNewTrip = useCallback(() => {
+    newTripDecisionGenerationRef.current += 1;
     const status = getTripSaveStatus(useSaveSlotStore.getState().slots, getSnapshot(), isDirty);
     saveContinuationArmedRef.current = true;
     setSaveContinuationArmed(true);
@@ -176,13 +180,29 @@ export default function TripToolbar() {
     setShowSavePanel(true);
   }, [clearSaveContinuation]);
 
-  const handleStartFreshWithoutSaving = useCallback(() => {
+  const handleStartFreshWithoutSaving = useCallback(async () => {
+    const decisionGeneration = newTripDecisionGenerationRef.current;
     if (tripSaveStatus?.type === 'saved') {
       const store = useSaveSlotStore.getState();
       const trip = useTripStore.getState();
       const status = getTripSaveStatus(store.slots, trip.getSnapshot(), trip.isDirty);
-      if (status.type !== 'saved' || !store.verifySavedSlot(status.slotIndex).ok) {
+      if (isPersistDurabilityUnsafe(['trip', 'saveSlots'])
+        || status.type !== 'saved') {
         setTripSaveStatus(status.type === 'saved' ? { type: 'unsaved-changes', slotIndex: status.slotIndex } : status);
+        return;
+      }
+      const snapshotBefore = JSON.stringify(trip.getSnapshot());
+      const verified = await store.verifySavedSlot(status.slotIndex);
+      if (decisionGeneration !== newTripDecisionGenerationRef.current) return;
+      const currentTrip = useTripStore.getState();
+      const currentSlots = useSaveSlotStore.getState();
+      const currentStatus = getTripSaveStatus(currentSlots.slots, currentTrip.getSnapshot(), currentTrip.isDirty);
+      if (!verified.ok || isPersistDurabilityUnsafe(['trip', 'saveSlots'])
+        || JSON.stringify(currentTrip.getSnapshot()) !== snapshotBefore
+        || currentStatus.type !== 'saved' || currentStatus.slotIndex !== status.slotIndex) {
+        setTripSaveStatus(currentStatus.type === 'saved'
+          ? { type: 'unsaved-changes', slotIndex: currentStatus.slotIndex }
+          : currentStatus);
         return;
       }
     }
@@ -197,6 +217,7 @@ export default function TripToolbar() {
   }, [clearSaveContinuation, pushToast, resetTrip, t, tripSaveStatus]);
 
   const handleCancelNewTripDecision = useCallback(() => {
+    newTripDecisionGenerationRef.current += 1;
     savePanelOpenedFromNewTripRef.current = false;
     clearSaveContinuation();
     setShowReset(false);

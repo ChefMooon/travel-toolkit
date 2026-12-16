@@ -1,6 +1,7 @@
 import { createPersistedStore, readRecord, storageKey } from './persist';
-import { verifyConfirmed, writeConfirmed, withoutPersistWrite } from './persist/versionedStorage';
-import type { CoordinatedResult, StorageWriteResult } from './persist/types';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import type { CoordinatedResult } from './persist/types';
+import { writeCoordinatedStore } from './persist/createPersistedStore';
 import {
   MAX_SAVE_SLOTS,
   MAX_SLOT_LABEL_LENGTH,
@@ -31,18 +32,14 @@ import type { TripSaveIntent } from './tripStore';
 interface SaveSlotStore {
   slots: Array<SaveSlot | null>;
   labels: string[];
-  saveToSlot: (slotIndex: number, tripSnapshot: TripSnapshot) => SaveResult;
-  verifySavedSlot: (slotIndex: number) => StorageWriteResult;
+  saveToSlot: (slotIndex: number, tripSnapshot: TripSnapshot) => Promise<SaveResult>;
+  verifySavedSlot: (slotIndex: number) => Promise<CoordinatedResult<'equal' | 'written'>>;
   loadFromSlot: (slotIndex: number) => TripSnapshot | null;
-  clearSlot: (slotIndex: number) => void;
-  swapSlots: (firstSlotIndex: number, secondSlotIndex: number) => void;
-  renameSlot: (slotIndex: number, label: string) => void;
-  renameSlotTrip: (slotIndex: number, name: string) => boolean;
-  saveCopyToSlot: (slotIndex: number, sourceSnapshot: TripSnapshot, takenIds: string[]) => SaveCopyResult;
+  saveCopyToSlot: (slotIndex: number, sourceSnapshot: TripSnapshot, takenIds: string[]) => Promise<SaveCopyResult>;
 }
 
-export type SaveResult = StorageWriteResult | { ok: false; reason: 'validation' };
-export type SaveCopyResult = { ok: true; tripId: string } | { ok: false; reason: 'validation' | 'blocked' | 'io' };
+export type SaveResult = CoordinatedResult<'equal' | 'written'> | { ok: false; reason: 'validation' };
+export type SaveCopyResult = { ok: true; tripId: string } | { ok: false; reason: 'validation' | 'blocked' | 'io' | 'conflict' | 'unavailable' };
 
 type WorkingTripBridge = { getUuid: () => string; adoptMeta: (meta: TripMeta) => void };
 let workingTripBridge: WorkingTripBridge | null = null;
@@ -339,6 +336,17 @@ function getCopyName(name: string): string {
   return truncateName(i18n.t('tripCopyName', { name: base }).trim(), MAX_TRIP_NAME_LENGTH);
 }
 
+function buildCopy(sourceSnapshot: TripSnapshot, slotTripIds: string[], takenIds: string[]): TripSnapshot | null {
+  try {
+    const copy = structuredClone(sourceSnapshot);
+    const now = new Date().toISOString();
+    copy.meta = forkTripMeta(ensureTripMeta(sourceSnapshot, now).meta, now);
+    copy.tripId = generateUniqueTripId([...slotTripIds, sourceSnapshot.tripId, ...takenIds]);
+    copy.tripName = getCopyName(sourceSnapshot.tripName);
+    return copy;
+  } catch { return null; }
+}
+
 function classifySlot(raw: unknown): 'null' | 'keep' | 'invalid' {
   if (raw === null || raw === undefined) return 'null';
   if (!isRecord(raw) || !isRecord(raw.data)) return 'invalid';
@@ -435,25 +443,25 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
     return { kind: 'ok', state: { ...state, slots: slots.map((slot) => toPersisted(slot as SaveSlot | null)), labels: state.labels } as unknown as Record<string, unknown>, issues: [], quarantine };
   },
 },
-    (set, get) => {
+    (_set, get) => {
       return {
         ...createDefaultState(),
 
-      verifySavedSlot: (slotIndex) => {
+      verifySavedSlot: async (slotIndex) => {
         if (!isValidSlotIndex(slotIndex) || !get().slots[slotIndex]) return { ok: false, reason: 'io' };
-        return verifyConfirmed(storageKey('saveSlots'), { state: { slots: get().slots.map(toPersisted), labels: get().labels }, version: 1 });
+        return writeCoordinatedStore('saveSlots', { state: { slots: get().slots.map(toPersisted), labels: get().labels }, version: 1 });
       },
 
-      saveToSlot: (slotIndex, tripSnapshot) => {
-        const prepared = prepareSlotSave(slotIndex, tripSnapshot, get());
-        if (!prepared) return { ok: false, reason: 'validation' };
-        const { slots, labels, slot, adopted } = prepared;
-        const envelope = { state: { slots: slots.map(toPersisted), labels }, version: 1 };
-        const result = writeConfirmed(storageKey('saveSlots'), envelope);
-        if (!result.ok) return result;
-        withoutPersistWrite(storageKey('saveSlots'), envelope, () => set({ slots, labels }));
-        if (get().slots[slotIndex] !== slot) return { ok: false, reason: 'io' };
-        if (adopted) workingTripBridge?.adoptMeta(adopted);
+      saveToSlot: async (slotIndex, tripSnapshot) => {
+        let serialized: string;
+        try { serialized = JSON.stringify(tripSnapshot); } catch { return { ok: false, reason: 'validation' }; }
+        const result = await saveToSlotCoordinated(slotIndex, {
+          snapshot: JSON.parse(serialized) as TripSnapshot,
+          serialized,
+          identityRevision: -1,
+          dateDraftError: '',
+        }, () => true, (value, guard) => writeCoordinatedStore('saveSlots', value, guard));
+        if (result.ok && result.adopted) workingTripBridge?.adoptMeta(result.adopted);
         return result;
       },
 
@@ -481,114 +489,13 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
         return migrated.data;
       },
 
-      clearSlot: (slotIndex) => {
-        if (!isValidSlotIndex(slotIndex)) {
-          return;
-        }
-
-        set((state) => {
-          const nextSlots = ensureSlotArrayLength(state.slots);
-          const nextLabels = ensureLabelArrayLength(state.labels);
-          nextSlots[slotIndex] = null;
-          return { slots: nextSlots, labels: nextLabels };
-        });
-      },
-
-      swapSlots: (firstSlotIndex, secondSlotIndex) => {
-        if (!isValidSlotIndex(firstSlotIndex) || !isValidSlotIndex(secondSlotIndex)) {
-          return;
-        }
-
-        if (firstSlotIndex === secondSlotIndex) {
-          return;
-        }
-
-        set((state) => {
-          const nextSlots = ensureSlotArrayLength(state.slots);
-          const labels = ensureLabelArrayLength(state.labels);
-          const first = nextSlots[firstSlotIndex] ? { ...nextSlots[firstSlotIndex]!, slotIndex: secondSlotIndex, sortOrder: secondSlotIndex } : null;
-          const second = nextSlots[secondSlotIndex] ? { ...nextSlots[secondSlotIndex]!, slotIndex: firstSlotIndex, sortOrder: firstSlotIndex } : null;
-
-          if (first) {
-            first.label = labels[secondSlotIndex] ?? getDefaultSlotLabel(secondSlotIndex);
-          }
-          if (second) {
-            second.label = labels[firstSlotIndex] ?? getDefaultSlotLabel(firstSlotIndex);
-          }
-
-          nextSlots[firstSlotIndex] = second;
-          nextSlots[secondSlotIndex] = first;
-          return { slots: nextSlots, labels };
-        });
-      },
-
-      renameSlot: (slotIndex, label) => {
-        if (!isValidSlotIndex(slotIndex)) {
-          return;
-        }
-
-        const trimmed = label.trim();
-        const normalized = (trimmed || getDefaultSlotLabel(slotIndex)).slice(0, MAX_SLOT_LABEL_LENGTH);
-
-        set((state) => {
-          const nextSlots = ensureSlotArrayLength(state.slots);
-          const labels = ensureLabelArrayLength(state.labels);
-          labels[slotIndex] = normalized;
-          const existing = nextSlots[slotIndex];
-          if (existing && !isPreservedSlot(existing)) {
-            nextSlots[slotIndex] = { ...existing, label: normalized };
-          }
-          return { slots: nextSlots, labels };
-        });
-      },
-
-      renameSlotTrip: (slotIndex, name) => {
-        if (!isValidSlotIndex(slotIndex)) {
-          return false;
-        }
-
-        const normalized = truncateName(name.trim(), MAX_TRIP_NAME_LENGTH);
-        const existing = ensureSlotArrayLength(get().slots)[slotIndex];
-        if (!normalized || !existing) {
-          return false;
-        }
-        if (isPreservedSlot(existing)) return false;
-
-        set((state) => {
-          const nextSlots = ensureSlotArrayLength(state.slots);
-          nextSlots[slotIndex] = {
-            ...existing,
-            data: { ...existing.data, tripName: normalized },
-            ...deriveSlotSummary({ ...existing.data, tripName: normalized }),
-          };
-          return { slots: nextSlots };
-        });
-        return true;
-      },
-
-      saveCopyToSlot: (slotIndex, sourceSnapshot, takenIds) => {
-        if (!isValidSlotIndex(slotIndex)) {
-          return { ok: false, reason: 'validation' };
-        }
-
-        // The copy is a separate trip with a new ID. Couple/cost UUIDs are kept on purpose: the
-        // snapshot is self-contained, and keeping them leaves assignedCoupleIds references valid.
-        let copy: TripSnapshot;
-        const slotTripIds = get().slots.flatMap((slot) => (slot ? [slot.tripId] : []));
-        try {
-          // Inside the try: structuredClone throws a DataCloneError on uncloneable input.
-          copy = structuredClone(sourceSnapshot);
-          const now = new Date().toISOString();
-          copy.meta = forkTripMeta(ensureTripMeta(sourceSnapshot, now).meta, now);
-          copy.tripId = generateUniqueTripId([...slotTripIds, sourceSnapshot.tripId, ...takenIds]);
-        } catch {
-          return { ok: false, reason: 'validation' };
-        }
-        copy.tripName = getCopyName(sourceSnapshot.tripName);
-
-        const result = get().saveToSlot(slotIndex, copy);
-        return result.ok ? { ok: true, tripId: copy.tripId } : result;
-      },
+      saveCopyToSlot: (slotIndex, sourceSnapshot, takenIds) => saveCopyToSlotCoordinated(
+        slotIndex,
+        sourceSnapshot,
+        takenIds,
+        () => true,
+        (value, guard) => writeCoordinatedStore('saveSlots', value, guard),
+      ),
       };
     }
 );
@@ -619,4 +526,71 @@ export async function saveToSlotCoordinated(
   const current = useSaveSlotStore.getState();
   if (current.slots !== prepared.slots || current.labels !== prepared.labels || !intentCurrent()) return { ok: false, reason: 'conflict' };
   return { ok: true, value: result.value, adopted: prepared.adopted };
+}
+
+export async function saveCopyToSlotCoordinated(
+  slotIndex: number,
+  sourceSnapshot: TripSnapshot,
+  takenIds: string[],
+  sourceCurrent: () => boolean,
+  write: (value: ReturnType<typeof slotStateEnvelope>, guard: () => boolean) => Promise<CoordinatedResult<'equal' | 'written'>>,
+): Promise<SaveCopyResult> {
+  const before = useSaveSlotStore.getState();
+  const copy = buildCopy(sourceSnapshot, before.slots.flatMap((slot) => slot ? [slot.tripId] : []), takenIds);
+  if (!copy) return { ok: false, reason: 'validation' };
+  const intent: TripSaveIntent = { snapshot: copy, serialized: JSON.stringify(copy), identityRevision: -1, dateDraftError: '' };
+  const result = await saveToSlotCoordinated(slotIndex, intent, sourceCurrent, write);
+  return result.ok ? { ok: true, tripId: copy.tripId } : result;
+}
+
+export type CoordinatedSlotEdit = 'clear' | 'swap' | 'rename' | 'rename-trip';
+
+export async function editSlotStateCoordinated(
+  edit: CoordinatedSlotEdit,
+  args: { slotIndex: number; otherIndex?: number; value?: string },
+  write: (value: ReturnType<typeof slotStateEnvelope>, guard: () => boolean) => Promise<CoordinatedResult<'equal' | 'written'>>,
+  intentCurrent: () => boolean = () => true,
+): Promise<CoordinatedResult<'equal' | 'written'>> {
+  const rawBefore = useSaveSlotStore.getState();
+  const before = { slots: ensureSlotArrayLength(rawBefore.slots), labels: ensureLabelArrayLength(rawBefore.labels) };
+  const slots = [...before.slots];
+  const labels = [...before.labels];
+  const i = args.slotIndex;
+  if (!isValidSlotIndex(i)) return { ok: false, reason: 'blocked' };
+  if (edit === 'clear') slots[i] = null;
+  if (edit === 'swap') {
+    const j = args.otherIndex;
+    if (j === undefined || !isValidSlotIndex(j) || i === j) return { ok: false, reason: 'blocked' };
+    const first = slots[i] ? { ...slots[i]!, slotIndex: j, sortOrder: j, label: labels[j] ?? getDefaultSlotLabel(j) } : null;
+    const second = slots[j] ? { ...slots[j]!, slotIndex: i, sortOrder: i, label: labels[i] ?? getDefaultSlotLabel(i) } : null;
+    slots[i] = second; slots[j] = first;
+  }
+  if (edit === 'rename') {
+    const normalized = (args.value?.trim() || getDefaultSlotLabel(i)).slice(0, MAX_SLOT_LABEL_LENGTH);
+    labels[i] = normalized;
+    const existing = slots[i];
+    if (existing && !isPreservedSlot(existing)) slots[i] = { ...existing, label: normalized };
+  }
+  if (edit === 'rename-trip') {
+    const existing = slots[i];
+    const normalized = truncateName((args.value ?? '').trim(), MAX_TRIP_NAME_LENGTH);
+    if (!existing || !normalized || isPreservedSlot(existing)) return { ok: false, reason: 'blocked' };
+    const data = { ...existing.data, tripName: normalized };
+    slots[i] = { ...existing, data, ...deriveSlotSummary(data) };
+  }
+  const unchanged = () => {
+    const current = useSaveSlotStore.getState();
+    return current.slots === rawBefore.slots && current.labels === rawBefore.labels && intentCurrent();
+  };
+  const next = { slots, labels };
+  const nextIsCurrent = () => {
+    const current = useSaveSlotStore.getState();
+    return current.slots === next.slots && current.labels === next.labels && intentCurrent();
+  };
+  if (!unchanged()) return { ok: false, reason: 'conflict' };
+  const envelope = slotStateEnvelope(next);
+  const result = await write(envelope, unchanged);
+  if (!result.ok || !unchanged()) return result.ok ? { ok: false, reason: 'conflict' } : result;
+  withoutPersistWrite(storageKey('saveSlots'), envelope, () => useSaveSlotStore.setState(next));
+  return nextIsCurrent() ? result : { ok: false, reason: 'conflict' };
 }

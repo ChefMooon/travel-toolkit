@@ -104,7 +104,7 @@ describe('opt-in storage coordination', () => {
     expect(await coordinator.remove()).toEqual({ ok: true, value: 'equal' });
   });
 
-  it('reports a failed migration write and does not establish a baseline', async () => {
+  it('returns migrated data after a failed write without adopting a later external write', async () => {
     localStorage.setItem(key, envelope(baseState, 0));
     const original = Storage.prototype.setItem;
     const set = vi.spyOn(Storage.prototype, 'setItem');
@@ -113,8 +113,13 @@ describe('opt-in storage coordination', () => {
       return original.call(this, name, value);
     });
     const coordinator = createStorageCoordinator(config(), key);
-    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io' });
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io', fallbackValue: { state: baseState, version: 1 } });
     expect(localStorage.getItem(key)).toBe(envelope(baseState, 0));
+    set.mockRestore();
+    const external = envelope({ ...baseState, count: 99 });
+    localStorage.setItem(key, external);
+    expect(await coordinator.write({ state: { ...baseState, count: 2 }, version: 1 })).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(external);
   });
 
   it('continues the queue after a rejected lock request and rejects unavailable locks', async () => {

@@ -5,6 +5,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import Topbar from '@/components/Topbar';
 
+vi.mock('@/components/SaveDataPanel/saveActions', () => ({
+  saveActiveTripToSlot: vi.fn(),
+}));
+
 vi.mock('@/store/tripStore', () => ({
   useTripStore: vi.fn(),
 }));
@@ -29,6 +33,7 @@ import { useTripStore } from '@/store/tripStore';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { saveActiveTripToSlot } from '@/components/SaveDataPanel/saveActions';
 
 const mockStoreState = {
   tripId: '123456',
@@ -69,6 +74,7 @@ describe('Topbar', () => {
       region: 'Europe',
       targetCurrency: 'USD',
     });
+    vi.mocked(saveActiveTripToSlot).mockResolvedValue({ type: 'saved', slotIndex: 0 });
 
     mockSaveStoreState.slots = [null, null, null];
     mockSaveStoreState.saveToSlot.mockReturnValue({ ok: true, result: 'written' });
@@ -199,7 +205,7 @@ describe('Topbar', () => {
     expect(screen.getByRole('button', { name: 'Update Save & Start Fresh' })).toBeInTheDocument();
   });
 
-  it('updates matching save slot then resets when using update-save action', () => {
+  it('waits for the coordinated save before resetting through the update-save action', async () => {
     const snapshot = mockStoreState.getSnapshot();
     mockSaveStoreState.slots = [
       {
@@ -216,56 +222,72 @@ describe('Topbar', () => {
     render(<Topbar />);
 
     fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' })); });
 
-    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, snapshot);
+    expect(saveActiveTripToSlot).toHaveBeenCalledWith(0);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('retries a failed save-before-reset only while the original decision and trip remain active', () => {
+  it('retries a failed save-before-reset only while the original decision and trip remain active', async () => {
     const snapshot = mockStoreState.getSnapshot();
     mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
-    mockSaveStoreState.saveToSlot.mockReturnValueOnce({ ok: false, reason: 'io' }).mockReturnValue({ ok: true, result: 'written' });
+    vi.mocked(saveActiveTripToSlot).mockResolvedValueOnce({ type: 'failed', reason: 'io' }).mockResolvedValue({ type: 'saved', slotIndex: 0 });
     render(<Topbar />);
     fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' })); });
 
     const failure = mockToastStoreState.pushToast.mock.calls.at(-1)![0];
     expect(failure).toMatchObject({ title: 'Could not save trip', action: { label: 'Retry' } });
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
-    act(() => failure.action!.onAction());
-    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2);
+    await act(async () => { failure.action!.onAction(); await Promise.resolve(); });
+    expect(saveActiveTripToSlot).toHaveBeenCalledTimes(2);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('does not retry after cancelling save-before-reset', () => {
+  it('does not reset after cancelling an in-flight save-before-reset and ignores a double click', async () => {
     const snapshot = mockStoreState.getSnapshot();
     mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
-    mockSaveStoreState.saveToSlot.mockReturnValue({ ok: false, reason: 'io' });
+    let resolveSave!: (result: { type: 'saved'; slotIndex: number }) => void;
+    vi.mocked(saveActiveTripToSlot).mockReturnValue(new Promise((resolve) => { resolveSave = resolve; }));
     render(<Topbar />);
     fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+    const save = screen.getByRole('button', { name: 'Update Save & Start Fresh' });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(saveActiveTripToSlot).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => { resolveSave({ type: 'saved', slotIndex: 0 }); });
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+  });
+
+  it('does not retry after cancelling save-before-reset', async () => {
+    const snapshot = mockStoreState.getSnapshot();
+    mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
+    vi.mocked(saveActiveTripToSlot).mockResolvedValue({ type: 'failed', reason: 'io' });
+    render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' })); });
 
     const retry = mockToastStoreState.pushToast.mock.calls.at(-1)![0].action!.onAction;
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
-    act(() => retry());
-    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
+    await act(async () => { retry(); await Promise.resolve(); });
+    expect(saveActiveTripToSlot).toHaveBeenCalledTimes(1);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
   });
 
-  it('does not retry save-before-reset with edits made after the failed attempt', () => {
+  it('does not retry save-before-reset with edits made after the failed attempt', async () => {
     const snapshot = mockStoreState.getSnapshot();
     mockSaveStoreState.slots = [{ tripId: '123456', data: { ...snapshot, tripName: 'Older Version' } }, null, null];
-    mockSaveStoreState.saveToSlot.mockReturnValue({ ok: false, reason: 'io' });
+    vi.mocked(saveActiveTripToSlot).mockResolvedValue({ type: 'failed', reason: 'io' });
     render(<Topbar />);
     fireEvent.click(screen.getByRole('button', { name: /New Trip/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Save & Start Fresh' })); });
 
     const retry = mockToastStoreState.pushToast.mock.calls.at(-1)![0].action!.onAction;
     mockStoreState.getSnapshot.mockReturnValue({ ...snapshot, tripName: 'Different work' });
-    act(() => retry());
-    expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
+    await act(async () => { retry(); await Promise.resolve(); });
+    expect(saveActiveTripToSlot).toHaveBeenCalledTimes(1);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
   });
 });

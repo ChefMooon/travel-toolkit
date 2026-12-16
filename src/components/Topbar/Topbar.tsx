@@ -9,6 +9,7 @@ import SaveDataPanel from '@/components/SaveDataPanel';
 import Tooltip from '@/components/Tooltip';
 import ThemeSelector from '@/components/ThemeSelector/ThemeSelector';
 import { useTranslation } from 'react-i18next';
+import { saveActiveTripToSlot } from '@/components/SaveDataPanel/saveActions';
 
 export default function Topbar() {
   const { t } = useTranslation();
@@ -21,7 +22,6 @@ export default function Topbar() {
   const getSnapshot = useTripStore((s) => s.getSnapshot);
   const resetTrip = useTripStore((s) => s.resetTrip);
   const slots = useSaveSlotStore((s) => s.slots);
-  const saveToSlot = useSaveSlotStore((s) => s.saveToSlot);
   const pushToast = useToastStore((s) => s.pushToast);
 
   const [showReset, setShowReset] = useState(false);
@@ -30,6 +30,7 @@ export default function Topbar() {
   const [editingMarkup, setEditingMarkup] = useState(false);
   const [markupInput, setMarkupInput] = useState(String(globalMarkup));
   const saveRetryGenerationRef = useRef(0);
+  const saveInFlightRef = useRef(false);
   const showResetRef = useRef(showReset);
   showResetRef.current = showReset;
   useEffect(() => () => { saveRetryGenerationRef.current += 1; }, []);
@@ -49,8 +50,8 @@ export default function Topbar() {
   const retryStateRef = useRef({ dateDraftError, getSnapshot, slots });
   retryStateRef.current = { dateDraftError, getSnapshot, slots };
 
-  const handleSaveThenReset = useCallback(() => {
-    saveRetryGenerationRef.current += 1;
+  const handleSaveThenReset = useCallback(async () => {
+    if (saveInFlightRef.current) return;
     const latest = retryStateRef.current;
     const snapshot = latest.getSnapshot();
     if (latest.dateDraftError) {
@@ -60,14 +61,24 @@ export default function Topbar() {
     const slotIndex = findRelatedOlderSlotIndex(latest.slots, snapshot);
     if (slotIndex < 0) return;
 
-    const ok = saveToSlot(slotIndex, snapshot);
-    if (!ok.ok) {
+    saveInFlightRef.current = true;
+    saveRetryGenerationRef.current += 1;
+    const generation = saveRetryGenerationRef.current;
+    let result;
+    try { result = await saveActiveTripToSlot(slotIndex); }
+    finally { saveInFlightRef.current = false; }
+    if (!showResetRef.current || saveRetryGenerationRef.current !== generation) return;
+    if (result.type !== 'saved') {
       const generation = saveRetryGenerationRef.current;
       const slotBefore = latest.slots[slotIndex] ?? null;
       pushToast({
         type: 'error',
         title: t('tripSaveFailedTitle'),
-        message: t('tripSaveFailedMessage'),
+        message: t(result.type === 'failed' && result.reason === 'conflict'
+          ? 'tripSaveConflictMessage'
+          : result.type === 'failed' && result.reason === 'unavailable'
+            ? 'tripSaveUnavailableMessage'
+            : 'tripSaveFailedMessage'),
         action: {
           label: t('retry'),
           onAction: () => {
@@ -93,7 +104,7 @@ export default function Topbar() {
     });
     resetTrip();
     setShowReset(false);
-  }, [pushToast, resetTrip, saveToSlot, t]);
+  }, [pushToast, resetTrip, t]);
 
   const invalidateSaveRetry = useCallback(() => {
     saveRetryGenerationRef.current += 1;

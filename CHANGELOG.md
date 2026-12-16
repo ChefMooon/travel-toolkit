@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Failed storage reads and replaced saves no longer allow an unverified trip reset or overwrite.
 - Save failures now keep the active trip available, report failure clearly, and offer a retry before any save-dependent replacement or reset.
+- Save-slot changes and save-dependent trip actions now wait for coordinated storage confirmation before reporting success.
+- Pending and failed trip writes keep the unsaved-work navigation warning active.
 
 ## [1.6.1] - 2026-12-07
 

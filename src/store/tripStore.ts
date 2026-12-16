@@ -738,23 +738,23 @@ export function isTripSaveIntentCurrent(intent: TripSaveIntent): boolean {
 }
 
 /** Call only after storage confirms the captured snapshot. */
-export function completeTripSaveIntent(intent: TripSaveIntent, adopted?: TripMeta): boolean {
-  if (!isTripSaveIntentCurrent(intent)) return false;
+export function completeTripSaveIntent(intent: TripSaveIntent, adopted?: TripMeta): CleanBaselineToken | null {
+  if (!isTripSaveIntentCurrent(intent)) return null;
   let confirmedIntent = intent;
   if (adopted) {
     const expected = JSON.stringify({ ...intent.snapshot, meta: adopted });
     useTripStore.getState().adoptMeta(adopted);
     const current = useTripStore.getState();
-    if (current.tripIdentityRevision !== intent.identityRevision || current.dateDraftError !== intent.dateDraftError || JSON.stringify(current.getSnapshot()) !== expected) return false;
+    if (current.tripIdentityRevision !== intent.identityRevision || current.dateDraftError !== intent.dateDraftError || JSON.stringify(current.getSnapshot()) !== expected) return null;
     confirmedIntent = { ...intent, snapshot: JSON.parse(expected) as TripSnapshot, serialized: expected };
   }
   const token = useTripStore.getState().markCleanForUndo();
   if (!isTripSaveIntentCurrent(confirmedIntent)) {
     useTripStore.getState().restoreCleanBaseline(token);
-    return false;
+    return null;
   }
   intent.continueAction?.();
-  return true;
+  return token;
 }
 
 registerWorkingTripBridge({

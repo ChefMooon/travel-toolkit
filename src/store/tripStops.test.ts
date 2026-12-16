@@ -1,9 +1,15 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTripStore } from './tripStore';
 import { getTripSaveStatus, normalizePersistedSaveSlotState, useSaveSlotStore } from './saveSlotStore';
+import { slotStateEnvelope } from './saveSlotStore';
 import { useToastStore } from './toastStore';
 import { hasUnsavedWork } from './useTripSaveStatus';
 import { MAX_STOPS, SAVE_SLOT_SCHEMA_VERSION, type CostEntry, type TripSnapshot } from './types';
+import { whenStoresHydrated } from './persist/hydration';
+import { resetCoordinatedStoreSession } from './persist/createPersistedStore';
+import { storageKey } from './persist/keys';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import { getPersistDurabilitySnapshot } from './persist/durability';
 
 const store = () => useTripStore.getState();
 
@@ -29,10 +35,21 @@ function oldSnapshot(): TripSnapshot {
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  localStorage.clear();
+  resetCoordinatedStoreSession('trip');
+  resetCoordinatedStoreSession('saveSlots');
+  await whenStoresHydrated();
+  await useTripStore.persist.rehydrate();
+  await useSaveSlotStore.persist.rehydrate();
   store().resetTrip();
   store().markClean();
-  useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+  await vi.waitFor(() => expect(getPersistDurabilitySnapshot().split(':')[0]).toBe('0'));
+  resetCoordinatedStoreSession('trip');
+  await useTripStore.persist.rehydrate();
+  await vi.waitFor(() => expect(getPersistDurabilitySnapshot()).toBe('0:0'));
+  const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+  withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
   useToastStore.getState().clearToasts();
   localStorage.clear();
 });
@@ -196,12 +213,12 @@ describe('snapshots and persistence', () => {
     expect(store().isDirty).toBe(false);
   });
 
-  it('stops and links survive save, load, undo and redo', () => {
+  it('stops and links survive save, load, undo and redo', async () => {
     const a = store().addStop({ label: 'A', arriveDate: '2026-05-01' })!;
     const b = store().addStop({ label: 'B' })!;
     const costId = addCost('x', { location: { kind: 'leg', fromStopId: a, toStopId: b }, date: '2026-05-03' });
     const snapshot = store().getSnapshot();
-    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot).ok).toBe(true);
+    expect((await useSaveSlotStore.getState().saveToSlot(0, snapshot)).ok).toBe(true);
     store().resetTrip();
     const loaded = useSaveSlotStore.getState().loadFromSlot(0)!;
     store().loadSnapshot(loaded);
@@ -219,10 +236,10 @@ describe('snapshots and persistence', () => {
     expect(store().isDirty).toBe(true);
   });
 
-  it('saved copies keep stops and links', () => {
+  it('saved copies keep stops and links', async () => {
     const a = store().addStop({ label: 'A' })!;
     addCost('x', { location: { kind: 'stop', stopId: a } });
-    const result = useSaveSlotStore.getState().saveCopyToSlot(1, store().getSnapshot(), []);
+    const result = await useSaveSlotStore.getState().saveCopyToSlot(1, store().getSnapshot(), []);
     expect(result.ok).toBe(true);
     const data = useSaveSlotStore.getState().slots[1]!.data;
     expect(data.stops).toEqual([{ id: a, label: 'A' }]);
@@ -265,6 +282,7 @@ describe('snapshots and persistence', () => {
   });
 
   it('rehydrates persisted trip data, normalizing stops and links', async () => {
+    resetCoordinatedStoreSession('trip');
     localStorage.setItem(
       'travel-toolkit-trip-data',
       JSON.stringify({
@@ -284,16 +302,23 @@ describe('snapshots and persistence', () => {
   });
 
   it('rehydrates old persisted data without stops', async () => {
+    resetCoordinatedStoreSession('trip');
     localStorage.setItem('travel-toolkit-trip-data', JSON.stringify({ state: oldSnapshot(), version: 0 }));
     await useTripStore.persist.rehydrate();
     expect(store().stops).toEqual([]);
     expect(store().isDirty).toBe(false);
   });
 
-  it('persists stops through partialize', () => {
+  it('persists stops through partialize', async () => {
+    resetCoordinatedStoreSession('trip');
+    await useTripStore.persist.rehydrate();
+    expect(JSON.parse(localStorage.getItem('travel-toolkit-trip-data')!).state.stops).toEqual([]);
     store().addStop({ label: 'A' });
-    const saved = JSON.parse(localStorage.getItem('travel-toolkit-trip-data')!);
-    expect(saved.state.stops).toHaveLength(1);
+    await vi.waitFor(() => expect(getPersistDurabilitySnapshot(), JSON.stringify(useToastStore.getState().toasts)).toBe('0:0'));
+    await vi.waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem('travel-toolkit-trip-data')!);
+      expect(saved.state.stops).toHaveLength(1);
+    });
   });
 });
 

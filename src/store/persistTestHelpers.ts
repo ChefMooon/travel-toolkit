@@ -1,10 +1,13 @@
 import type { RateRefresh } from './types';
+import { resetCoordinatedStoreSession } from './persist/createPersistedStore';
 
 export function rateRefresh(rates: Record<string, number>): RateRefresh {
   return { rates, fetchedAt: '2026-11-11T09:00:00.000Z', updatedAt: '2026-11-10' };
 }
 
 export function seedPersisted(key: string, state: unknown, version: number): void {
+  const id = key === 'travel-toolkit-trip-data' ? 'trip' : key === 'travel-toolkit-save-slots' ? 'saveSlots' : null;
+  if (id) resetCoordinatedStoreSession(id);
   localStorage.setItem(key, JSON.stringify({ state, version }));
 }
 

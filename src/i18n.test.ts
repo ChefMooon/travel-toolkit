@@ -4,7 +4,12 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { APP_LANGUAGES, LANGUAGES } from './i18n/languages';
 import { createEnglishTestI18n } from './i18n/testing';
 import { useTripStore } from '@/store/tripStore';
-import { useSaveSlotStore } from '@/store/saveSlotStore';
+import { editSlotStateCoordinated, useSaveSlotStore } from '@/store/saveSlotStore';
+import { resetCoordinatedStoreSession, writeCoordinatedStore } from '@/store/persist/createPersistedStore';
+import { whenStoresHydrated } from '@/store/persist/hydration';
+import { slotStateEnvelope } from '@/store/saveSlotStore';
+import { storageKey } from '@/store/persist/keys';
+import { withoutPersistWrite } from '@/store/persist/versionedStorage';
 
 describe('site language activation', () => {
   afterEach(async () => {
@@ -106,11 +111,14 @@ describe('site language activation', () => {
   });
 
   it('preserves edited trip data, global preferences, and a saved slot when the language changes', async () => {
+    await whenStoresHydrated();
+    resetCoordinatedStoreSession('saveSlots');
+    await useSaveSlotStore.persist.rehydrate();
     const priorSettings = useSettingsStore.getState();
     const priorTrip = useTripStore.getState();
     const priorSlots = useSaveSlotStore.getState();
     try {
-      useSaveSlotStore.getState().clearSlot(0);
+      await editSlotStateCoordinated('clear', { slotIndex: 0 }, (envelope, guard) => writeCoordinatedStore('saveSlots', envelope, guard));
       useSettingsStore.getState().setMeasurementSystem('imperial');
       useSettingsStore.getState().setClockFormat('24h');
       useSettingsStore.getState().setPreferredCurrency('CAD');
@@ -127,7 +135,7 @@ describe('site language activation', () => {
         splitType: 'shared', assignedCoupleIds: [groupId], type: 'trains',
       });
       const editedSnapshot = useTripStore.getState().getSnapshot();
-      expect(useSaveSlotStore.getState().saveToSlot(0, editedSnapshot).ok).toBe(true);
+      expect((await useSaveSlotStore.getState().saveToSlot(0, editedSnapshot)).ok).toBe(true);
       const savedSlotBefore = structuredClone(useSaveSlotStore.getState().slots[0]);
       const settingsBefore = {
         measurementSystem: useSettingsStore.getState().measurementSystem,
@@ -146,7 +154,7 @@ describe('site language activation', () => {
     } finally {
       await activateLanguage('en');
       useTripStore.setState(priorTrip);
-      useSaveSlotStore.setState(priorSlots);
+      withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(priorSlots), () => useSaveSlotStore.setState(priorSlots));
       useSettingsStore.setState(priorSettings);
     }
   });

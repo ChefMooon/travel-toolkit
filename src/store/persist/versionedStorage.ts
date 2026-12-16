@@ -12,7 +12,7 @@ const blockedKeys = new Set<string>();
 const unreadKeys = new Set<string>();
 const suppressedWrites = new Map<string, string>();
 
-/** Isolated opt-in coordinator. Existing Zustand adapters remain synchronous until cutover. */
+/** Per-key coordinator for protected stores, using the existing versioned storage envelope. */
 export function createStorageCoordinator<P extends object>(config: PersistedStoreConfig<unknown, P>, name: string) {
   const storage = createVersionedStorage(config);
   let expected: string | null | undefined;
@@ -66,7 +66,15 @@ export function createStorageCoordinator<P extends object>(config: PersistedStor
           }
         } catch { /* The adapter handles malformed envelopes. */ }
       }
-      if (migrationWrite && after.value !== JSON.stringify(value)) return { ok: false, reason: 'io' };
+    if (migrationWrite && after.value !== JSON.stringify(value)) {
+      // If the migration write failed and the source bytes are still unchanged,
+      // keep the validated migration available in memory. Retain the old bytes
+      // as the coordinator baseline so any intervening external write conflicts.
+      if (after.value !== before.value) return { ok: false, reason: 'conflict' };
+      expected = before.value;
+      needsHydration = false;
+      return { ok: false, reason: 'io', fallbackValue: value };
+    }
     }
     expected = after.value;
     needsHydration = false;
@@ -80,7 +88,7 @@ export function createStorageCoordinator<P extends object>(config: PersistedStor
     if (needsHydration || expected === undefined) {
       const recovered = hydrate();
       if (recovered.ok) recoveryConflict = true;
-      return recovered.ok ? { ok: false, reason: 'conflict' } : recovered;
+      return recovered.ok ? { ok: false, reason: 'conflict' } : { ok: false, reason: recovered.reason };
     }
     const current = rawGet(name);
     if (!current.ok) return { ok: false, reason: 'io' };
@@ -109,6 +117,11 @@ export function createStorageCoordinator<P extends object>(config: PersistedStor
 
   return {
     hydrate: () => locked(hydrate),
+    resetSession() {
+      expected = undefined;
+      needsHydration = true;
+      recoveryConflict = false;
+    },
     write: (value: StorageValue<P>, guard?: () => boolean) => {
       // Capture bytes before waiting, so the request cannot follow later mutations.
       let captured: StorageValue<P>;

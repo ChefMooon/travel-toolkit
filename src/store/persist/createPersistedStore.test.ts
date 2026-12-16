@@ -4,6 +4,8 @@ import { createCoordinatedPersistedStore, createPersistedStore } from './createP
 import { areStoresHydrated, resetHydrationRegistry, whenStoresHydrated } from './hydration';
 import { getStoreScopes } from './scopes';
 import { resetVersionedStorageSession, withoutPersistWrite } from './versionedStorage';
+import { useToastStore } from '@/store/toastStore';
+import { isPersistDurabilityUnsafe } from './durability';
 
 type State = { count: number; label: string };
 const defaults: State = { count: 0, label: 'default' };
@@ -16,7 +18,11 @@ function setup(overrides: Partial<PersistedStoreConfig<State, State>> = {}) {
 }
 
 describe('createPersistedStore', () => {
-  beforeEach(() => { localStorage.clear(); resetVersionedStorageSession(); resetHydrationRegistry(); });
+  beforeEach(() => {
+    localStorage.clear(); resetVersionedStorageSession(); resetHydrationRegistry();
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => run() } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it('returns the real zustand hook with persist helpers', () => {
     const store = setup();
@@ -50,8 +56,9 @@ describe('createPersistedStore', () => {
     expect(settled).toHaveBeenCalled();
   });
 
-  it('registers hydration and scope', () => {
+  it('registers hydration and scope', async () => {
     setup();
+    await whenStoresHydrated();
     expect(areStoresHydrated()).toBe(true);
     expect(getStoreScopes().forecast).toBe('device-local');
   });
@@ -125,6 +132,25 @@ describe('isolated coordinated Zustand storage', () => {
     vi.unstubAllGlobals();
   });
 
+  it('allows an explicit write retry after an initial read and coordinated write both fail', async () => {
+    const results = vi.fn();
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('read unavailable'); });
+    let requestCount = 0;
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => {
+      requestCount += 1;
+      if (requestCount === 2) throw new Error('transient lock failure');
+      return run();
+    } } });
+    const { store, coordinator } = setupCoordinated(results);
+    await whenStoresHydrated();
+    read.mockRestore();
+
+    expect(await coordinator.write({ state: { count: 1, label: 'first' }, version: 0 })).toEqual({ ok: false, reason: 'unavailable' });
+    await store.persist.rehydrate();
+    expect(await coordinator.write({ state: { count: 2, label: 'retry' }, version: 0 })).toEqual({ ok: true, value: 'written' });
+    expect(JSON.parse(localStorage.getItem('travel-toolkit-forecast-data')!).state).toEqual({ count: 2, label: 'retry' });
+  });
+
   it('never writes when the read still fails during a protected attempt', async () => {
     const request = vi.fn(async (_name: string, _opts: unknown, run: () => unknown) => run());
     vi.stubGlobal('navigator', { locks: { request } });
@@ -161,6 +187,36 @@ describe('isolated coordinated Zustand storage', () => {
     store.setState({ count: 10 });
     expect(results).toHaveBeenLastCalledWith('write', { ok: false, reason: 'conflict' });
     expect(localStorage.getItem('travel-toolkit-forecast-data')).toBe(raw);
+  });
+
+  it.each(['write', 'remove'] as const)('does not duplicate an explicit %s failure toast on the local-conflict fast path', async (operation) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => { await gate; return run(); } } });
+    useToastStore.getState().clearToasts();
+    const results = vi.fn((kind: 'hydrate' | 'write' | 'remove', result: CoordinatedResult<unknown>) => {
+      if ((kind === 'write' || kind === 'remove') && !result.ok) {
+        useToastStore.getState().pushToast({ type: 'error', title: 'Storage failure', message: 'Adapter notification' });
+      }
+    });
+    const { store, coordinator } = setupCoordinated(results);
+    store.setState({ count: 7, label: 'edited during hydration' });
+    expect(results).toHaveBeenCalledWith('write', { ok: false, reason: 'conflict' });
+    release();
+    await whenStoresHydrated();
+    useToastStore.getState().clearToasts();
+    results.mockClear();
+
+    const result = operation === 'write'
+      ? await coordinator.write({ state: { count: 8, label: 'explicit' }, version: 0 })
+      : await coordinator.remove();
+    expect(result).toEqual({ ok: false, reason: 'conflict' });
+    useToastStore.getState().pushToast({ type: 'error', title: 'Could not save trip', message: 'Explicit retry guidance', action: { label: 'Retry', onAction: vi.fn() } });
+
+    expect(results).not.toHaveBeenCalled();
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    expect(useToastStore.getState().toasts[0]).toMatchObject({ title: 'Could not save trip', action: { label: 'Retry' } });
+    expect(isPersistDurabilityUnsafe(['forecast'])).toBe(true);
   });
 
   it.each(['write', 'remove'] as const)('reports conflict when rehydration overlaps a pending coordinator %s', async (operation) => {

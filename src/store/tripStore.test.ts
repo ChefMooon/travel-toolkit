@@ -3,7 +3,7 @@ import { captureTripSaveIntent, completeTripSaveIntent, isTripSaveIntentCurrent,
 import { generateTripId, generateUniqueTripId } from './tripId';
 import { useSettingsStore } from './settingsStore';
 import { useToastStore } from './toastStore';
-import { saveToSlotCoordinated, useSaveSlotStore } from './saveSlotStore';
+import { saveToSlotCoordinated, slotStateEnvelope, useSaveSlotStore } from './saveSlotStore';
 import { activateLanguage } from '@/i18n';
 import {
   MAX_GROUPS,
@@ -16,14 +16,21 @@ import {
 } from './types';
 import { V160_TRIP, LEGACY_TRIP_THEME_ONLY, CORRUPT_TRIP_ENVELOPE_99, CORRUPT_RAW, FIXTURE_KEYS } from './persistedFixtures';
 import { readPersisted, rateRefresh, seedPersisted } from './persistTestHelpers';
-import { resetVersionedStorageSession } from './persist';
+import { resetVersionedStorageSession, storageKey, whenStoresHydrated } from './persist';
+import { resetCoordinatedStoreSession } from './persist/createPersistedStore';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import { isPersistDurabilityUnsafe } from './persist/durability';
 import { isValidTripMeta } from '@/lib/tripDocument';
 
 describe('tripStore — new actions', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await whenStoresHydrated();
+    await useTripStore.persist.rehydrate();
+    await useSaveSlotStore.persist.rehydrate();
     useTripStore.getState().resetTrip();
     useTripStore.getState().markClean();
-    useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+    withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
     useToastStore.getState().clearToasts();
     });
 
@@ -32,7 +39,7 @@ describe('tripStore — new actions', () => {
       const continuation = vi.fn();
       const intent = captureTripSaveIntent(continuation);
       useTripStore.getState().setTripName('Newer edit');
-      expect(completeTripSaveIntent(intent)).toBe(false);
+      expect(completeTripSaveIntent(intent)).toBeNull();
       expect(useTripStore.getState().isDirty).toBe(true);
       expect(useTripStore.getState().tripName).toBe('Newer edit');
       expect(continuation).not.toHaveBeenCalled();
@@ -41,13 +48,13 @@ describe('tripStore — new actions', () => {
     it('refuses an earlier save after trip identity changes even with matching content', () => {
       const intent = captureTripSaveIntent();
       useTripStore.getState().loadSnapshot(intent.snapshot);
-      expect(completeTripSaveIntent(intent)).toBe(false);
+      expect(completeTripSaveIntent(intent)).toBeNull();
     });
 
     it('cleans and continues a confirmed unchanged save', () => {
       useTripStore.getState().setTripName('Saved');
       const continuation = vi.fn();
-      expect(completeTripSaveIntent(captureTripSaveIntent(continuation))).toBe(true);
+      expect(completeTripSaveIntent(captureTripSaveIntent(continuation))).not.toBeNull();
       expect(useTripStore.getState().isDirty).toBe(false);
       expect(continuation).toHaveBeenCalledOnce();
     });
@@ -57,7 +64,7 @@ describe('tripStore — new actions', () => {
       const adopted = { ...useTripStore.getState().meta, uuid: crypto.randomUUID() };
       const continuation = vi.fn();
       const intent = captureTripSaveIntent(continuation);
-      expect(completeTripSaveIntent(intent, adopted)).toBe(true);
+      expect(completeTripSaveIntent(intent, adopted)).not.toBeNull();
       expect(useTripStore.getState().meta.uuid).toBe(adopted.uuid);
       expect(useTripStore.getState().isDirty).toBe(false);
       expect(continuation).toHaveBeenCalledOnce();
@@ -65,7 +72,7 @@ describe('tripStore — new actions', () => {
 
     it('finishes a coordinated save that forks an existing trip identity', async () => {
       useTripStore.getState().setTripId('111111');
-      expect(useSaveSlotStore.getState().saveToSlot(0, useTripStore.getState().getSnapshot()).ok).toBe(true);
+      expect((await useSaveSlotStore.getState().saveToSlot(0, useTripStore.getState().getSnapshot())).ok).toBe(true);
       useTripStore.getState().setTripId('222222');
       const intent = captureTripSaveIntent();
       const result = await saveToSlotCoordinated(1, intent, () => isTripSaveIntentCurrent(intent), async (_value, guard) => (
@@ -74,7 +81,7 @@ describe('tripStore — new actions', () => {
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error('save failed');
       expect(result.adopted?.uuid).not.toBe(intent.snapshot.meta?.uuid);
-      expect(completeTripSaveIntent(intent, result.adopted)).toBe(true);
+      expect(completeTripSaveIntent(intent, result.adopted)).not.toBeNull();
       expect(useTripStore.getState().meta.uuid).toBe(useSaveSlotStore.getState().slots[1]?.data.meta?.uuid);
       expect(useTripStore.getState().isDirty).toBe(false);
     });
@@ -154,18 +161,18 @@ describe('tripStore — new actions', () => {
       expect(toasts[toasts.length - 1]?.title).toBe('Duplicate trip ID');
     });
 
-    it('a trip can be renamed back to its own slot label', () => {
+    it('a trip can be renamed back to its own slot label', async () => {
       const meta = useTripStore.getState().meta;
       const trip = useTripStore.getState().getSnapshot();
-      useSaveSlotStore.getState().saveToSlot(0, { ...trip, tripId: '222222', meta });
+      await useSaveSlotStore.getState().saveToSlot(0, { ...trip, tripId: '222222', meta });
       useTripStore.getState().setTripId('222222');
       expect(useTripStore.getState().tripId).toBe('222222');
     });
 
-    it('a different-uuid slot with the same label is still refused as duplicate', () => {
+    it('a different-uuid slot with the same label is still refused as duplicate', async () => {
       const trip = useTripStore.getState().getSnapshot();
       const slot = { ...trip, tripId: '222222', meta: { ...useTripStore.getState().meta, uuid: '22222222-2222-4222-8222-222222222222' } };
-      useSaveSlotStore.getState().saveToSlot(0, slot);
+      await useSaveSlotStore.getState().saveToSlot(0, slot);
       useTripStore.getState().setTripId('222222');
       expect(useTripStore.getState().tripId).not.toBe('222222');
       const toasts = useToastStore.getState().toasts;
@@ -193,14 +200,15 @@ describe('tripStore — new actions', () => {
       expect(useTripStore.getState().getSnapshot()).not.toHaveProperty('theme');
     });
 
-    it('strips legacy trip theme during persisted-state rehydration without losing trip data', () => {
+    it('strips legacy trip theme during persisted-state rehydration without losing trip data', async () => {
       const currentState = useTripStore.getState().getSnapshot();
+      resetCoordinatedStoreSession('trip');
       localStorage.setItem('travel-toolkit-trip-data', JSON.stringify({
         state: { ...currentState, tripName: 'Migrated trip', theme: 'dark' },
         version: 0,
       }));
 
-      useTripStore.persist.rehydrate();
+      await useTripStore.persist.rehydrate();
 
       expect(useTripStore.getState().tripName).toBe('Migrated trip');
       expect(useTripStore.getState()).not.toHaveProperty('theme');
@@ -483,7 +491,7 @@ describe('tripStore — new actions', () => {
       expect(rate!.isOverridden).toBe(true);
     });
 
-    it('removes fetched provenance when overriding a fetched rate in memory and storage', () => {
+    it('removes fetched provenance when overriding a fetched rate in memory and storage', async () => {
       useTripStore.getState().hydrateExchangeRates({ ...rateRefresh({ EUR: 0.91 }), source: 'frankfurter' });
       useTripStore.getState().setExchangeRate('EUR', 1.5);
       const rate = useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR')!;
@@ -491,12 +499,14 @@ describe('tripStore — new actions', () => {
       expect(rate).not.toHaveProperty('fetchedAt');
       expect(rate).not.toHaveProperty('asOf');
       expect(rate).not.toHaveProperty('source');
-      const persisted = readPersisted(FIXTURE_KEYS.trip)!;
-      const persistedRate = (persisted.state.exchangeRates as Array<Record<string, unknown>>).find((r) => r.currency === 'EUR')!;
-      expect(persistedRate.isOverridden).toBe(true);
-      expect(persistedRate).not.toHaveProperty('fetchedAt');
-      expect(persistedRate).not.toHaveProperty('asOf');
-      expect(persistedRate).not.toHaveProperty('source');
+      await vi.waitFor(() => {
+        const persisted = readPersisted(FIXTURE_KEYS.trip)!;
+        const persistedRate = (persisted.state.exchangeRates as Array<Record<string, unknown>>).find((r) => r.currency === 'EUR')!;
+        expect(persistedRate.isOverridden).toBe(true);
+        expect(persistedRate).not.toHaveProperty('fetchedAt');
+        expect(persistedRate).not.toHaveProperty('asOf');
+        expect(persistedRate).not.toHaveProperty('source');
+      });
     });
   });
 
@@ -553,9 +563,14 @@ describe('tripStore — new actions', () => {
 });
 
 describe('tripStore — hard limits', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await whenStoresHydrated();
+    await useTripStore.persist.rehydrate();
+    await useSaveSlotStore.persist.rehydrate();
     useTripStore.getState().resetTrip();
     useToastStore.getState().clearToasts();
+    const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+    withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
   });
 
   describe('addCouple — MAX_GROUPS', () => {
@@ -813,10 +828,14 @@ describe('tripStore — hard limits', () => {
 });
 
 describe('tripStore — trip IDs and copies', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await whenStoresHydrated();
+    await useTripStore.persist.rehydrate();
+    await useSaveSlotStore.persist.rehydrate();
     useTripStore.getState().resetTrip();
     useTripStore.getState().markClean();
-    useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+    withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
     useToastStore.getState().clearToasts();
   });
 
@@ -837,15 +856,15 @@ describe('tripStore — trip IDs and copies', () => {
     expect(() => generateUniqueTripId(new Set(['100000']), 3)).toThrow();
   });
 
-  it('saving a copy leaves the live trip unchanged and avoids its ID', () => {
+  it('saving a copy leaves the live trip unchanged and avoids its ID', async () => {
     useTripStore.getState().addCouple('Group A');
     useTripStore.getState().markClean();
     const live = useTripStore.getState().getSnapshot();
-    useSaveSlotStore.getState().saveToSlot(0, live);
+    await useSaveSlotStore.getState().saveToSlot(0, live);
 
-    const result = useSaveSlotStore.getState().saveCopyToSlot(1, live, [live.tripId]);
+    const result = await useSaveSlotStore.getState().saveCopyToSlot(1, live, [live.tripId]);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
     const state = useTripStore.getState();
     expect(state.tripId).toBe(live.tripId);
     expect(state.tripName).toBe(live.tripName);
@@ -856,17 +875,22 @@ describe('tripStore — trip IDs and copies', () => {
 });
 
 describe('tripStore — save slot forks', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await whenStoresHydrated();
+    await useTripStore.persist.rehydrate();
+    await useSaveSlotStore.persist.rehydrate();
     useTripStore.getState().resetTrip();
     useTripStore.getState().markClean();
-    useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    const emptySlots = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
+    withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(emptySlots), () => useSaveSlotStore.setState(emptySlots));
   });
 
-  it('the working trip adopts the fork meta and is not dirty after markClean', () => {
+  it('the working trip adopts the fork meta and is not dirty after markClean', async () => {
     const live = useTripStore.getState().getSnapshot();
     useTripStore.getState().markClean();
-    expect(useSaveSlotStore.getState().saveToSlot(0, live).ok).toBe(true);
-    expect(useSaveSlotStore.getState().saveToSlot(1, { ...live, tripId: live.tripId === '999999' ? '999998' : '999999' }).ok).toBe(true);
+    const firstSave = await useSaveSlotStore.getState().saveToSlot(0, live);
+    expect(firstSave.ok, JSON.stringify(firstSave)).toBe(true);
+    expect((await useSaveSlotStore.getState().saveToSlot(1, { ...live, tripId: live.tripId === '999999' ? '999998' : '999999' })).ok).toBe(true);
 
     const forkMeta = useSaveSlotStore.getState().slots[1]!.data.meta!;
     expect(forkMeta.uuid).not.toBe(live.meta!.uuid);
@@ -877,12 +901,16 @@ describe('tripStore — save slot forks', () => {
 });
 
 describe('tripStore — sync-ready metadata migration', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await navigator.locks.request(`travel-toolkit:${FIXTURE_KEYS.trip}`, { mode: 'exclusive' }, () => undefined);
     localStorage.clear();
     resetVersionedStorageSession();
+    resetCoordinatedStoreSession('trip');
+    await useTripStore.persist.rehydrate();
     useTripStore.getState().resetTrip();
-    localStorage.clear();
+    await navigator.locks.request(`travel-toolkit:${FIXTURE_KEYS.trip}`, { mode: 'exclusive' }, () => undefined);
     useSettingsStore.setState(useSettingsStore.getInitialState(), true);
+    useToastStore.getState().clearToasts();
   });
 
   afterEach(() => {
@@ -927,21 +955,135 @@ describe('tripStore — sync-ready metadata migration', () => {
   });
 
   it('loads defaults and quarantines a newer envelope without overwriting it', async () => {
+    useToastStore.getState().clearToasts();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const raw = JSON.stringify(CORRUPT_TRIP_ENVELOPE_99);
+    resetCoordinatedStoreSession('trip');
     localStorage.setItem(FIXTURE_KEYS.trip, raw);
     await useTripStore.persist.rehydrate();
     expect(localStorage.getItem(FIXTURE_KEYS.trip)).toBe(raw);
     useTripStore.getState().setTripName('X');
     expect(localStorage.getItem(FIXTURE_KEYS.trip)).toBe(raw);
     expect(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.trip}`)).not.toBeNull();
+    expect(useToastStore.getState().toasts.at(-1)).toMatchObject({ title: 'Could not save trip', message: 'Your data remains available in this browser. Try saving again.' });
+    expect(useToastStore.getState().toasts.at(-1)?.action).toBeUndefined();
+    localStorage.setItem(FIXTURE_KEYS.trip, JSON.stringify({ state: useTripStore.getState().getSnapshot(), version: 0 }));
+    resetVersionedStorageSession();
+    resetCoordinatedStoreSession('trip');
   });
 
   it('quarantines an unparseable value and loads defaults', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    resetCoordinatedStoreSession('trip');
     localStorage.setItem(FIXTURE_KEYS.trip, CORRUPT_RAW);
     await useTripStore.persist.rehydrate();
     expect(useTripStore.getState().tripName).toBe('My Trip');
     expect(localStorage.getItem(`travel-toolkit-quarantine:${FIXTURE_KEYS.trip}`)).not.toBeNull();
   });
+
+  it('deduplicates repeated autosave conflict toasts across edits', async () => {
+    useToastStore.getState().clearToasts();
+    const pushToast = vi.spyOn(useToastStore.getState(), 'pushToast');
+    const baseline = localStorage.getItem(FIXTURE_KEYS.trip);
+    expect(baseline).not.toBeNull();
+    const interveningWrite = `${baseline} `;
+    localStorage.setItem(FIXTURE_KEYS.trip, interveningWrite);
+
+    useTripStore.getState().setTripName('First conflicted autosave');
+    await vi.waitFor(() => expect(pushToast).toHaveBeenCalledTimes(1));
+    expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      title: 'Could not save trip',
+      message: expect.stringContaining('Another tab changed saved data'),
+    }));
+    await vi.waitFor(() => expect(isPersistDurabilityUnsafe(['trip'])).toBe(true));
+    expect(pushToast).toHaveBeenCalledTimes(1);
+
+    useTripStore.getState().setTripName('Second conflicted autosave');
+    useTripStore.getState().setGlobalMarkup(25);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(pushToast).toHaveBeenCalledTimes(1);
+    expect(useToastStore.getState().toasts.filter((toast) => toast.title === 'Could not save trip')).toHaveLength(1);
+    expect(useTripStore.getState().tripName).toBe('Second conflicted autosave');
+    expect(localStorage.getItem(FIXTURE_KEYS.trip)).toBe(interveningWrite);
+    await useTripStore.persist.rehydrate();
+  });
+
+  it('offers a retry after a failed initial read and rehydrates when no edits occurred', async () => {
+    useToastStore.getState().clearToasts();
+    const saved = { ...useTripStore.getState().getSnapshot(), tripName: 'Recovered trip' };
+    localStorage.setItem(FIXTURE_KEYS.trip, JSON.stringify({ state: saved, version: 0 }));
+    resetCoordinatedStoreSession('trip');
+    let failRead = true;
+    const originalGetItem = Storage.prototype.getItem;
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (key === FIXTURE_KEYS.trip && failRead) { failRead = false; throw new DOMException('read blocked', 'SecurityError'); }
+      return originalGetItem.call(this, key);
+    });
+    await useTripStore.persist.rehydrate();
+    const retry = useToastStore.getState().toasts.at(-1)?.action;
+    expect(retry?.label).toBe('Retry');
+    getItem.mockRestore();
+    retry?.onAction();
+    await vi.waitFor(() => expect(useTripStore.getState().tripName).toBe('Recovered trip'));
+    expect(useToastStore.getState().toasts.filter((toast) => toast.title === 'Could not save trip')).toHaveLength(0);
+  });
+
+  it('keeps edits sticky after a failed initial read instead of adopting data on retry', async () => {
+    useToastStore.getState().clearToasts();
+    const saved = { ...useTripStore.getState().getSnapshot(), tripName: 'Remote trip' };
+    localStorage.setItem(FIXTURE_KEYS.trip, JSON.stringify({ state: saved, version: 0 }));
+    resetCoordinatedStoreSession('trip');
+    let failRead = true;
+    const originalGetItem = Storage.prototype.getItem;
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (key === FIXTURE_KEYS.trip && failRead) { failRead = false; throw new DOMException('read blocked', 'SecurityError'); }
+      return originalGetItem.call(this, key);
+    });
+    await useTripStore.persist.rehydrate();
+    useTripStore.getState().setTripName('Local edit');
+    await vi.waitFor(() => expect(isPersistDurabilityUnsafe(['trip'])).toBe(true));
+    const retry = useToastStore.getState().toasts.at(-1)?.action;
+    getItem.mockRestore();
+    retry?.onAction();
+    await vi.waitFor(() => expect(isPersistDurabilityUnsafe(['trip'])).toBe(true));
+    expect(useTripStore.getState().tripName).toBe('Local edit');
+    expect(JSON.parse(localStorage.getItem(FIXTURE_KEYS.trip)!).state.tripName).toBe('Remote trip');
+    expect(useToastStore.getState().toasts.filter((toast) => toast.title === 'Could not save trip')).toHaveLength(1);
+  });
+
+  it('re-offers a retry toast when a retried initial read fails again before recovering', async () => {
+    useToastStore.getState().clearToasts();
+    const saved = { ...useTripStore.getState().getSnapshot(), tripName: 'Recovered after two retries' };
+    localStorage.setItem(FIXTURE_KEYS.trip, JSON.stringify({ state: saved, version: 0 }));
+    resetCoordinatedStoreSession('trip');
+    let failuresLeft = 2;
+    const originalGetItem = Storage.prototype.getItem;
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (key === FIXTURE_KEYS.trip && failuresLeft > 0) {
+        failuresLeft -= 1;
+        throw new DOMException('read blocked', 'SecurityError');
+      }
+      return originalGetItem.call(this, key);
+    });
+    await useTripStore.persist.rehydrate();
+    const firstToast = useToastStore.getState().toasts.at(-1)!;
+    expect(firstToast.action?.label).toBe('Retry');
+
+    firstToast.action!.onAction();
+    useToastStore.getState().removeToast(firstToast.id);
+
+    await vi.waitFor(() => {
+      const secondToast = useToastStore.getState().toasts.find((toast) => toast.title === 'Could not save trip');
+      expect(secondToast?.action?.label).toBe('Retry');
+    });
+
+    const secondToast = useToastStore.getState().toasts.find((toast) => toast.title === 'Could not save trip')!;
+    getItem.mockRestore();
+    secondToast.action!.onAction();
+    useToastStore.getState().removeToast(secondToast.id);
+    await vi.waitFor(() => expect(useTripStore.getState().tripName).toBe('Recovered after two retries'));
+    expect(useToastStore.getState().toasts.filter((toast) => toast.title === 'Could not save trip')).toHaveLength(0);
+  });
+
 });

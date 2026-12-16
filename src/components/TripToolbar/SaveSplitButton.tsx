@@ -38,17 +38,19 @@ export default function SaveSplitButton({ panelOpen, onOpenPanel }: SaveSplitBut
   const mainName = hasHome ? t('saveToSlotLabel', { slot: labelOf(homeSlotIndex) }) : t('saveToASlotLabel');
 
   const runQuickSave = useCallback(
-    (confirmed = false) => {
+    async (confirmed = false) => {
       saveRetryGenerationRef.current += 1;
       const generation = saveRetryGenerationRef.current;
       const snapshot = useTripStore.getState().getSnapshot();
       const slotBefore = useSaveSlotStore.getState().slots[homeSlotIndex] ?? null;
-      const result = quickSaveActiveTrip({ confirmed });
+      const result = await quickSaveActiveTrip({ confirmed });
+      if (saveRetryGenerationRef.current !== generation) return;
       if (result.type === 'needs-confirm') setConfirmSlot(result.slotIndex);
       // The home slot went away since the last render: fall back to choosing one.
       else if (result.type === 'no-home') onOpenPanel('pick');
       else if (result.type === 'failed') pushToast({
-        type: 'error', title: t('tripSaveFailedTitle'), message: t('tripSaveFailedMessage'),
+        type: 'error', title: t('tripSaveFailedTitle'), message: t(result.reason === 'conflict'
+          ? 'tripSaveConflictMessage' : result.reason === 'unavailable' ? 'tripSaveUnavailableMessage' : 'tripSaveFailedMessage'),
         action: {
           label: t('retry'),
           onAction: () => {

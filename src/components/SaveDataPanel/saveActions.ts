@@ -6,14 +6,17 @@ import {
   markImportedTripMatchesSlot,
   shouldConfirmFirstSave,
 } from '@/store/importedTripGuard';
-import { findSlotIndexByTripId, getTripSaveStatus, useSaveSlotStore, type SaveCopyResult } from '@/store/saveSlotStore';
-import { recordSlotUndo, undoSlotChange, type SlotUndoHandle } from '@/store/slotUndo';
+import { editSlotStateCoordinated, findSlotIndexByTripId, getTripSaveStatus, saveCopyToSlotCoordinated, slotStateEnvelope, useSaveSlotStore, type SaveCopyResult, type CoordinatedSlotEdit } from '@/store/saveSlotStore';
+import { undoSlotChangeCoordinated, type SlotUndoHandle } from '@/store/slotUndo';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
 import { getDefaultSlotLabel, type TripSnapshot } from '@/store/types';
+import { captureTripSaveIntent, completeTripSaveIntent, isTripSaveIntentCurrent } from '@/store/tripStore';
+import { saveToSlotCoordinated } from '@/store/saveSlotStore';
+import { writeCoordinatedStore } from '@/store/persist/createPersistedStore';
 
-// Plain functions (no React) so the panel and the trip page's quick save (later) share one path.
-// They write and report; callers own UI follow-ups such as the save-continuation contract.
+// Plain functions (no React) keep panel and trip-page saves on one coordinated write path.
+// Callers own UI follow-ups such as the save-continuation contract.
 
 export type QuickSaveResult =
   | { type: 'saved'; slotIndex: number }
@@ -21,13 +24,13 @@ export type QuickSaveResult =
   | { type: 'needs-confirm'; slotIndex: number }
   | { type: 'no-home' }
   | { type: 'blocked' }
-  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' };
+  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' | 'conflict' | 'unavailable' };
 
 export type SaveToSlotResult =
   | { type: 'saved'; slotIndex: number }
   | { type: 'duplicate'; slotIndex: number }
   | { type: 'blocked' }
-  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' };
+  | { type: 'failed'; reason: 'blocked' | 'io' | 'validation' | 'conflict' | 'unavailable' };
 
 interface QuickSaveOptions {
   /** The user already confirmed overwriting the slot an imported trip matched. */
@@ -49,14 +52,20 @@ function pushDateDraftWarning() {
 }
 
 /** Reverts a slot write, or explains why it cannot (something else wrote to the slots since). */
-export function undoSlotWrite(handle: SlotUndoHandle): boolean {
-  if (undoSlotChange(handle)) return true;
+export async function undoSlotWrite(handle: SlotUndoHandle): Promise<boolean> {
+  const result = await undoSlotChangeCoordinated(handle, (value, guard) => writeCoordinatedStore('saveSlots', value, guard));
+  if (result.ok) return true;
   useToastStore.getState().pushToast({
     type: 'warning',
     title: i18n.t('undoFailedTitle'),
     message: i18n.t('slotUndoUnavailable'),
   });
   return false;
+}
+
+export function editSaveSlot(edit: CoordinatedSlotEdit, slotIndex: number, otherIndex?: number, value?: string, intentCurrent?: () => boolean) {
+  return editSlotStateCoordinated(edit, { slotIndex, otherIndex, value },
+    (envelope, guard) => writeCoordinatedStore('saveSlots', envelope, guard), intentCurrent);
 }
 
 /**
@@ -69,22 +78,30 @@ export function undoSlotWrite(handle: SlotUndoHandle): boolean {
  * The baseline is restored only when the slot Undo succeeds (it refuses once the slots changed)
  * and only while nothing else (another save, a load, a new trip) has moved the baseline since.
  */
-export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickSaveOptions = {}): QuickSaveResult {
+export async function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickSaveOptions = {}): Promise<QuickSaveResult> {
   const trip = useTripStore.getState();
   if (trip.dateDraftError) {
     pushDateDraftWarning();
     return { type: 'blocked' };
   }
 
-  const snapshot = trip.getSnapshot();
+  const intent = captureTripSaveIntent();
+  const snapshot = intent.snapshot;
   const { slots } = useSaveSlotStore.getState();
   const status = getTripSaveStatus(slots, snapshot, trip.isDirty);
   if (status.type === 'not-saved') return { type: 'no-home' };
 
   const slotIndex = status.slotIndex;
   if (status.type === 'saved') {
-    const verified = useSaveSlotStore.getState().verifySavedSlot(slotIndex);
+    const slotState = useSaveSlotStore.getState();
+    const slotsBefore = slotState.slots;
+    const labelsBefore = slotState.labels;
+    const verified = await writeCoordinatedStore('saveSlots', slotStateEnvelope(slotState));
     if (!verified.ok) return { type: 'failed', reason: verified.reason };
+    const slotStateAfter = useSaveSlotStore.getState();
+    if (!isTripSaveIntentCurrent(intent) || slotStateAfter.slots !== slotsBefore || slotStateAfter.labels !== labelsBefore) {
+      return { type: 'failed', reason: 'conflict' };
+    }
     if (notify) {
       useToastStore.getState().pushToast({
         type: 'success',
@@ -97,21 +114,20 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 
   if (!confirmed && shouldConfirmFirstSave(guardTokenOf(snapshot))) return { type: 'needs-confirm', slotIndex };
 
-  let failedReason: 'blocked' | 'io' | 'validation' = 'io';
-  const handle = recordSlotUndo(() => {
-    const result = useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot);
-    if (!result.ok) failedReason = result.reason;
-    return result.ok;
+  const beforeState = useSaveSlotStore.getState();
+  const before = { slots: beforeState.slots, labels: beforeState.labels };
+  const result = await saveToSlotCoordinated(slotIndex, intent, () => isTripSaveIntentCurrent(intent), async (value, guard) => {
+    return writeCoordinatedStore('saveSlots', value, guard);
   });
-  if (!handle) {
-    return { type: 'failed', reason: failedReason };
-  }
-
-  const cleanToken = trip.markCleanForUndo();
-  // Undo puts the slot's older version back, so the import guard that this save cleared comes back
-  // too (the next quick save asks again), unless the trip identity changed in between.
+  if (!result.ok) return { type: 'failed', reason: result.reason };
+  const cleanToken = completeTripSaveIntent(intent, result.adopted);
+  if (!cleanToken) return { type: 'failed', reason: 'io' };
+  const afterState = useSaveSlotStore.getState();
+  const handle: SlotUndoHandle = { before, after: { slots: afterState.slots, labels: afterState.labels } };
   const guardedToken = getImportedTripGuard() === guardTokenOf(snapshot) ? guardTokenOf(snapshot) : null;
   const identityRevision = trip.tripIdentityRevision;
+  // Undo puts the slot's older version back, so the import guard that this save cleared comes back
+  // too (the next quick save asks again), unless the trip identity changed in between.
   clearImportedTripGuard();
   if (notify) {
     useToastStore.getState().pushToast({
@@ -121,12 +137,15 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
       action: {
         label: i18n.t('undo'),
         onAction: () => {
-          if (!undoSlotWrite(handle)) return;
-          const current = useTripStore.getState();
-          current.restoreCleanBaseline(cleanToken);
-          if (guardedToken && guardTokenOf(current) === guardedToken && current.tripIdentityRevision === identityRevision) {
-            markImportedTripMatchesSlot(guardedToken);
-          }
+          void undoSlotChangeCoordinated(handle, (value, guard) => writeCoordinatedStore('saveSlots', value, guard)).then((undo) => {
+            if (!undo.ok) {
+              useToastStore.getState().pushToast({ type: 'warning', title: i18n.t('undoFailedTitle'), message: i18n.t('slotUndoUnavailable') });
+              return;
+            }
+            const current = useTripStore.getState();
+            current.restoreCleanBaseline(cleanToken);
+            if (guardedToken && guardTokenOf(current) === guardedToken && current.tripIdentityRevision === identityRevision) markImportedTripMatchesSlot(guardedToken);
+          });
         },
       },
     });
@@ -135,7 +154,7 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 }
 
 /** Saves the live trip into a chosen slot; refuses (without writing) when another slot holds it. */
-export function saveActiveTripToSlot(slotIndex: number): SaveToSlotResult {
+export async function saveActiveTripToSlot(slotIndex: number): Promise<SaveToSlotResult> {
   const trip = useTripStore.getState();
   if (trip.dateDraftError) {
     pushDateDraftWarning();
@@ -147,15 +166,17 @@ export function saveActiveTripToSlot(slotIndex: number): SaveToSlotResult {
   const duplicateIndex = findSlotIndexByTripId(store.slots, snapshot.tripId, slotIndex);
   if (duplicateIndex >= 0) return { type: 'duplicate', slotIndex: duplicateIndex };
 
-  const write = store.saveToSlot(slotIndex, snapshot);
-  if (!write.ok) return { type: 'failed', reason: write.reason };
-  trip.markClean();
+  const intent = captureTripSaveIntent();
+  const result = await saveToSlotCoordinated(slotIndex, intent, () => isTripSaveIntentCurrent(intent), (value, guard) => writeCoordinatedStore('saveSlots', value, guard));
+  if (!result.ok) return { type: 'failed', reason: result.reason };
+  if (!completeTripSaveIntent(intent, result.adopted)) return { type: 'failed', reason: 'io' };
   clearImportedTripGuard();
   return { type: 'saved', slotIndex };
 }
 
 /** Writes a copy (new trip ID, "(copy)" name). The live trip and its home slot are never touched. */
-export function saveCopy(sourceSnapshot: TripSnapshot, targetSlotIndex: number): SaveCopyResult {
+export function saveCopy(sourceSnapshot: TripSnapshot, targetSlotIndex: number, sourceCurrent: () => boolean = () => true): Promise<SaveCopyResult> {
   const liveTripId = useTripStore.getState().tripId;
-  return useSaveSlotStore.getState().saveCopyToSlot(targetSlotIndex, sourceSnapshot, [liveTripId]);
+  return saveCopyToSlotCoordinated(targetSlotIndex, sourceSnapshot, [liveTripId], sourceCurrent,
+    (value, guard) => writeCoordinatedStore('saveSlots', value, guard));
 }

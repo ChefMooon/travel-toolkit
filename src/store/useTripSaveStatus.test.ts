@@ -1,5 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { whenStoresHydrated } from './persist/hydration';
+import { resetCoordinatedStoreSession } from './persist/createPersistedStore';
 import { getTripSaveStatus, useSaveSlotStore } from './saveSlotStore';
 import { useTripStore } from './tripStore';
 import { useToastStore } from './toastStore';
@@ -53,14 +55,20 @@ describe('hasUnsavedWork', () => {
 });
 
 describe('useTripSaveStatus', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    localStorage.clear();
+    resetCoordinatedStoreSession('trip');
+    resetCoordinatedStoreSession('saveSlots');
+    await whenStoresHydrated();
+    await useTripStore.persist.rehydrate();
+    await useSaveSlotStore.persist.rehydrate();
     useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
     useTripStore.getState().resetTrip();
     useTripStore.getState().markClean();
     useToastStore.getState().clearToasts();
   });
 
-  it('tracks the home slot and unsaved work as the trip and slots change', () => {
+  it('tracks the home slot and unsaved work as the trip and slots change', async () => {
     const { result } = renderHook(() => useTripSaveStatus());
     expect(result.current).toEqual({
       status: { type: 'not-saved', hasUnsavedChanges: false },
@@ -68,8 +76,8 @@ describe('useTripSaveStatus', () => {
       hasUnsavedWork: false,
     });
 
-    act(() => {
-      useSaveSlotStore.getState().saveToSlot(1, useTripStore.getState().getSnapshot());
+    await act(async () => {
+      await useSaveSlotStore.getState().saveToSlot(1, useTripStore.getState().getSnapshot());
       useTripStore.getState().markClean();
     });
     expect(result.current.status.type).toBe('saved');

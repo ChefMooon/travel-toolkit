@@ -9,6 +9,7 @@ import { importWorkbook } from '@/lib/xlsx/importWorkbook';
 import { useTripStore } from '@/store/tripStore';
 import { useSaveSlotStore, type SaveResult } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
+import { recordPersistFailure } from '@/store/persist/durability';
 import {
   SAVE_SLOT_SCHEMA_VERSION,
   type SaveSlot,
@@ -18,6 +19,14 @@ import type { ExportableSnapshot } from '@/lib/xlsx/types';
 
 vi.mock('@/store/tripStore', () => ({
   useTripStore: vi.fn(),
+  captureTripSaveIntent: vi.fn(() => ({
+    snapshot: activeSnapshot,
+    serialized: JSON.stringify(activeSnapshot),
+    identityRevision: 0,
+    dateDraftError: '',
+  })),
+  isTripSaveIntentCurrent: vi.fn(() => true),
+  completeTripSaveIntent: vi.fn(() => ({ id: 'clean-baseline' })),
 }));
 
 vi.mock('@/store/saveSlotStore', async (importOriginal) => {
@@ -30,6 +39,25 @@ vi.mock('@/store/saveSlotStore', async (importOriginal) => {
 
 vi.mock('@/store/toastStore', () => ({
   useToastStore: vi.fn(),
+}));
+
+vi.mock('@/components/SaveDataPanel/saveActions', () => ({
+  saveActiveTripToSlot: vi.fn(async (slotIndex: number) => {
+    const result = await mockSaveStoreState.saveToSlot(slotIndex, activeSnapshot);
+    return result.ok ? { type: 'saved', slotIndex } : { type: 'failed', reason: result.reason };
+  }),
+  quickSaveActiveTrip: vi.fn(async ({ notify = true }: { notify?: boolean } = {}) => {
+    const slotIndex = mockSaveStoreState.slots.findIndex((slot) => slot?.tripId === activeSnapshot.tripId);
+    if (slotIndex < 0) return { type: 'no-home' };
+    const result = await mockSaveStoreState.saveToSlot(slotIndex, activeSnapshot);
+    if (!result.ok) return { type: 'failed', reason: result.reason };
+    mockStoreState.markCleanForUndo();
+    if (notify) mockToastStoreState.pushToast({ type: 'success', title: 'Trip saved', message: `Saved to Slot ${slotIndex + 1}.`, action: { label: 'Undo', onAction: vi.fn() } });
+    return { type: 'saved', slotIndex };
+  }),
+  editSaveSlot: vi.fn(async () => ({ ok: true, value: 'written' })),
+  saveCopy: vi.fn(async () => ({ ok: true, tripId: '555555' })),
+  undoSlotWrite: vi.fn(async () => true),
 }));
 
 vi.mock('@/lib/xlsx/importWorkbook', async (importOriginal) => {
@@ -95,8 +123,8 @@ const mockStoreState = {
 const mockSaveStoreState: {
   slots: Array<SaveSlot | null>;
   labels: string[];
-  saveToSlot: ReturnType<typeof vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>>;
-  verifySavedSlot: ReturnType<typeof vi.fn<() => { ok: true; result: 'equal' } | { ok: false; reason: 'io' }>>;
+  saveToSlot: ReturnType<typeof vi.fn<(slotIndex: number, snapshot: TripSnapshot) => Promise<SaveResult>>>;
+  verifySavedSlot: ReturnType<typeof vi.fn<() => Promise<{ ok: true; value: 'equal' | 'written' } | { ok: false; reason: 'blocked' | 'io' | 'conflict' | 'unavailable' }>>>;
   loadFromSlot: ReturnType<typeof vi.fn<(slotIndex: number) => TripSnapshot | null>>;
   clearSlot: ReturnType<typeof vi.fn<(slotIndex: number) => void>>;
   swapSlots: ReturnType<typeof vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>>;
@@ -104,8 +132,8 @@ const mockSaveStoreState: {
 } = {
   slots: [null, null, null],
   labels: ['Slot 1', 'Slot 2', 'Slot 3'],
-  saveToSlot: vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>(),
-  verifySavedSlot: vi.fn<() => { ok: true; result: 'equal' } | { ok: false; reason: 'io' }>(() => ({ ok: true, result: 'equal' })),
+  saveToSlot: vi.fn<(slotIndex: number, snapshot: TripSnapshot) => Promise<SaveResult>>(),
+  verifySavedSlot: vi.fn<() => Promise<{ ok: true; value: 'equal' | 'written' } | { ok: false; reason: 'blocked' | 'io' | 'conflict' | 'unavailable' }>>(async () => ({ ok: true, value: 'equal' })),
   loadFromSlot: vi.fn<(slotIndex: number) => TripSnapshot | null>(),
   clearSlot: vi.fn<(slotIndex: number) => void>(),
   swapSlots: vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>(),
@@ -176,7 +204,7 @@ describe('TripToolbar', () => {
 
     mockSaveStoreState.slots = [null, null, null];
     mockSaveStoreState.labels = ['Slot 1', 'Slot 2', 'Slot 3'];
-    mockSaveStoreState.saveToSlot.mockImplementation((slotIndex, snapshot) => {
+    mockSaveStoreState.saveToSlot.mockImplementation(async (slotIndex, snapshot) => {
       const duplicateIndex = mockSaveStoreState.slots.findIndex(
         (slot, index) => index !== slotIndex && slot?.tripId === snapshot.tripId
       );
@@ -190,7 +218,7 @@ describe('TripToolbar', () => {
       }
 
       mockSaveStoreState.slots[slotIndex] = createSlot(snapshot, slotIndex);
-      return { ok: true, result: 'written' };
+      return { ok: true, value: 'written' };
     });
     mockSaveStoreState.loadFromSlot.mockImplementation(
       (slotIndex) => mockSaveStoreState.slots[slotIndex]?.data ?? null
@@ -314,7 +342,7 @@ describe('TripToolbar', () => {
     expect(screen.getByText(/There are no unsaved changes/)).toBeInTheDocument();
   });
 
-  it('hides the redundant save action and labels the reset action when the trip is already saved', () => {
+  it('hides the redundant save action and labels the reset action when the trip is already saved', async () => {
     mockSaveStoreState.slots[0] = createSlot(baseSnapshot, 0);
 
     render(<TripToolbar />);
@@ -327,21 +355,49 @@ describe('TripToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Start New Trip$/ }));
 
-    expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1));
     expect(mockSaveStoreState.saveToSlot).not.toHaveBeenCalled();
   });
 
-  it('does not reset when the saved envelope disappears while the decision is open', () => {
+  it('does not reset when the saved envelope disappears while the decision is open', async () => {
     mockSaveStoreState.slots[0] = createSlot(baseSnapshot, 0);
     render(<TripToolbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
     localStorage.setItem('travel-toolkit-save-slots', 'saved');
-    mockSaveStoreState.verifySavedSlot.mockImplementationOnce(() => localStorage.getItem('travel-toolkit-save-slots') === null
-      ? { ok: false, reason: 'io' } : { ok: true, result: 'equal' });
+    mockSaveStoreState.verifySavedSlot.mockImplementationOnce(async () => localStorage.getItem('travel-toolkit-save-slots') === null
+      ? { ok: false, reason: 'io' } : { ok: true, value: 'equal' });
     localStorage.removeItem('travel-toolkit-save-slots');
     fireEvent.click(screen.getByRole('button', { name: /^Start New Trip$/ }));
+    await waitFor(() => expect(mockSaveStoreState.verifySavedSlot).toHaveBeenCalledOnce());
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
     expect(mockSaveStoreState.saveToSlot).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save & Start New Trip' })).toBeInTheDocument();
+  });
+
+  it('does not reset after cancelling while saved-slot verification waits for its lock', async () => {
+    mockSaveStoreState.slots[0] = createSlot(baseSnapshot, 0);
+    let release!: (result: { ok: true; value: 'equal' }) => void;
+    mockSaveStoreState.verifySavedSlot.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    render(<TripToolbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start New Trip$/ }));
+    await waitFor(() => expect(mockSaveStoreState.verifySavedSlot).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => { release({ ok: true, value: 'equal' }); });
+
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Start a new trip?' })).not.toBeInTheDocument();
+  });
+
+  it('does not reset a saved trip while persistence durability is unsafe', () => {
+    mockSaveStoreState.slots[0] = createSlot(baseSnapshot, 0);
+    recordPersistFailure('saveSlots');
+    render(<TripToolbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Start New Trip$/ }));
+    expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
+    expect(mockSaveStoreState.verifySavedSlot).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Save & Start New Trip' })).toBeInTheDocument();
   });
 
@@ -411,12 +467,14 @@ describe('TripToolbar', () => {
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('saves an empty slot before resetting and emits one contextual success notification', () => {
+  it('saves an empty slot before resetting and emits one contextual success notification', async () => {
     render(<TripToolbar />);
     startSaveAndNewTrip();
 
     expect(mockSaveStoreState.saveToSlot).not.toHaveBeenCalled();
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, baseSnapshot);
@@ -430,7 +488,7 @@ describe('TripToolbar', () => {
     });
   });
 
-  it('quick-saves an existing related save in its home slot before resetting, with one notification', () => {
+  it('quick-saves an existing related save in its home slot before resetting, with one notification', async () => {
     mockSaveStoreState.slots[0] = createSlot(
       { ...baseSnapshot, tripName: 'Older Version' },
       0
@@ -445,6 +503,7 @@ describe('TripToolbar', () => {
     // A home slot: the panel opens to browse, where the home card's Save finishes the flow.
     expect(screen.queryByText(/Choose a slot for/)).not.toBeInTheDocument();
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, baseSnapshot);
@@ -455,7 +514,7 @@ describe('TripToolbar', () => {
     );
   });
 
-  it('uses the manager overwrite confirmation before saving over another trip', () => {
+  it('uses the manager overwrite confirmation before saving over another trip', async () => {
     mockSaveStoreState.slots[0] = createSlot(savedSnapshot, 0);
 
     render(<TripToolbar />);
@@ -467,6 +526,7 @@ describe('TripToolbar', () => {
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
     const confirmation = screen.getByRole('dialog', { name: 'Overwrite slot data?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, baseSnapshot);
@@ -477,7 +537,7 @@ describe('TripToolbar', () => {
     );
   });
 
-  it('keeps the manager open and the current trip intact when an overwrite is cancelled', () => {
+  it('keeps the manager open and the current trip intact when an overwrite is cancelled', async () => {
     mockSaveStoreState.slots[0] = createSlot(savedSnapshot, 0);
 
     render(<TripToolbar />);
@@ -499,15 +559,17 @@ describe('TripToolbar', () => {
       })
     );
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1));
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('does not reset when the store rejects the save', () => {
-    mockSaveStoreState.saveToSlot.mockImplementationOnce(() => ({ ok: false, reason: 'io' }));
+  it('does not reset when the store rejects the save', async () => {
+    mockSaveStoreState.saveToSlot.mockImplementationOnce(async () => ({ ok: false, reason: 'io' }));
 
     render(<TripToolbar />);
     startSaveAndNewTrip();
     fireEvent.click(getCard(1).getByRole('button', { name: 'Save here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(1, baseSnapshot);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
@@ -518,7 +580,7 @@ describe('TripToolbar', () => {
     );
   });
 
-  it('returns to the New Trip decision on manager close and requires an explicit fresh choice to re-arm', () => {
+  it('returns to the New Trip decision on manager close and requires an explicit fresh choice to re-arm', async () => {
     render(<TripToolbar />);
     startSaveAndNewTrip();
 
@@ -530,12 +592,13 @@ describe('TripToolbar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Save & Start New Trip' }));
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the panel to pick a slot from the main save button when the trip has no slot', () => {
+  it('opens the panel to pick a slot from the main save button when the trip has no slot', async () => {
     render(<TripToolbar />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to a slot…' }));
@@ -543,6 +606,7 @@ describe('TripToolbar', () => {
     expect(screen.getByRole('dialog', { name: 'Save Data Slots' })).toBeInTheDocument();
     expect(screen.getByText('Choose a slot for “Summer Trip”')).toBeInTheDocument();
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, baseSnapshot));
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(0, baseSnapshot);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
   });
@@ -559,11 +623,12 @@ describe('TripToolbar', () => {
     expect(getCard(0).getByRole('button', { name: 'Save current trip here' })).toBeInTheDocument();
   });
 
-  it('quick-saves to the home slot from the toolbar without opening the panel', () => {
+  it('quick-saves to the home slot from the toolbar without opening the panel', async () => {
     mockSaveStoreState.slots[1] = createSlot({ ...baseSnapshot, tripName: 'Older Version' }, 1);
     render(<TripToolbar />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save to Slot 2' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(1, baseSnapshot));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledWith(1, baseSnapshot);
     expect(mockStoreState.markCleanForUndo).toHaveBeenCalledTimes(1);
@@ -575,7 +640,7 @@ describe('TripToolbar', () => {
     }));
   });
 
-  it('keeps ordinary Save Data Slots use save-only after closing and cancelling a New Trip flow', () => {
+  it('keeps ordinary Save Data Slots use save-only after closing and cancelling a New Trip flow', async () => {
     render(<TripToolbar />);
 
     startSaveAndNewTrip();
@@ -584,6 +649,7 @@ describe('TripToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open save slots' }));
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save current trip here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
@@ -602,7 +668,7 @@ describe('TripToolbar', () => {
     mockStoreState.tripName = tripName;
   }
 
-  it('keeps the manager open and cancels the continuation after loading another trip', () => {
+  it('keeps the manager open and cancels the continuation after loading another trip', async () => {
     mockSaveStoreState.slots[0] = createSlot(savedSnapshot, 0);
 
     render(<TripToolbar />);
@@ -618,6 +684,7 @@ describe('TripToolbar', () => {
     // The loaded trip lives in Slot 1: an edit, then a quick save from the header.
     editActiveTrip('Saved Trip, edited');
     fireEvent.click(getPanelHeader().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1);
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
@@ -631,6 +698,7 @@ describe('TripToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save & Start New Trip' }));
     fireEvent.click(getPanelHeader().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
@@ -669,6 +737,7 @@ describe('TripToolbar', () => {
     mockToastStoreState.pushToast.mockClear();
 
     fireEvent.click(getCard(0).getByRole('button', { name: 'Save here' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(1));
 
     expect(mockStoreState.resetTrip).not.toHaveBeenCalled();
     expect(mockToastStoreState.pushToast).toHaveBeenCalledWith(
@@ -681,6 +750,7 @@ describe('TripToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start new trip' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save & Start New Trip' }));
     fireEvent.click(getPanelHeader().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2));
 
     expect(mockSaveStoreState.saveToSlot).toHaveBeenCalledTimes(2);
     expect(mockStoreState.resetTrip).toHaveBeenCalledTimes(1);
