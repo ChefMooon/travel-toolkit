@@ -813,8 +813,8 @@ describe('tripStore — save slot forks', () => {
   it('the working trip adopts the fork meta and is not dirty after markClean', () => {
     const live = useTripStore.getState().getSnapshot();
     useTripStore.getState().markClean();
-    expect(useSaveSlotStore.getState().saveToSlot(0, live)).toBe(true);
-    expect(useSaveSlotStore.getState().saveToSlot(1, { ...live, tripId: live.tripId === '999999' ? '999998' : '999999' })).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, live).ok).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(1, { ...live, tripId: live.tripId === '999999' ? '999998' : '999999' }).ok).toBe(true);
 
     const forkMeta = useSaveSlotStore.getState().slots[1]!.data.meta!;
     expect(forkMeta.uuid).not.toBe(live.meta!.uuid);

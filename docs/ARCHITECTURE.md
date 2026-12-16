@@ -181,6 +181,8 @@ Half-up rounding is used for per-group cost allocation. Any remainder introduced
 
 ## Persistence and Storage
 
+Explicit slot saves write the candidate envelope before publishing slot state. The storage adapter reports verified equality, a completed write, blocked storage, or I/O failure; action validation failures are reported separately. Failed saves leave the in-memory slots and working-trip baseline unchanged.
+
 - Zustand `persist` rehydrates trip, timezone, and currency converter preferences automatically on page load
 - Theme is restored before hydration through an inline bootstrap script in the root route
 - Toasts are intentionally not persisted

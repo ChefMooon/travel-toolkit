@@ -149,7 +149,7 @@ describe('extra currency snapshots and persistence', () => {
     store().addExtraCurrency('JPY');
     const snapshot = store().getSnapshot();
 
-    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot).ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[0]!.data.extraCurrencies).toEqual(['JPY', 'THB']);
     const copy = useSaveSlotStore.getState().saveCopyToSlot(1, snapshot, []);
     expect(copy.ok).toBe(true);

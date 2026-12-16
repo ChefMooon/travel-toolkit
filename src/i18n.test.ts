@@ -127,7 +127,7 @@ describe('site language activation', () => {
         splitType: 'shared', assignedCoupleIds: [groupId], type: 'trains',
       });
       const editedSnapshot = useTripStore.getState().getSnapshot();
-      expect(useSaveSlotStore.getState().saveToSlot(0, editedSnapshot)).toBe(true);
+      expect(useSaveSlotStore.getState().saveToSlot(0, editedSnapshot).ok).toBe(true);
       const savedSlotBefore = structuredClone(useSaveSlotStore.getState().slots[0]);
       const settingsBefore = {
         measurementSystem: useSettingsStore.getState().measurementSystem,

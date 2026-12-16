@@ -27,3 +27,5 @@ export interface PersistedStoreConfig<S, P extends object> {
   onHydrated?(state: S): void;
   onHydrateSettled?(): void;
 }
+
+export type StorageWriteResult = { ok: true; result: 'equal' | 'written' } | { ok: false; reason: 'blocked' | 'io' };

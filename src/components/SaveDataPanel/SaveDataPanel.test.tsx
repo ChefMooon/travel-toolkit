@@ -1242,7 +1242,7 @@ describe('SaveDataPanel', () => {
 
       // The matching slot appears while the file is still being parsed.
       act(() => {
-        expect(useSaveSlotStore.getState().saveToSlot(2, { ...importedSnapshot, tripName: 'Older import' })).toBe(true);
+        expect(useSaveSlotStore.getState().saveToSlot(2, { ...importedSnapshot, tripName: 'Older import' }).ok).toBe(true);
       });
       await act(async () => { finish({ snapshot: importedSnapshot, warnings: [], droppedLinkCount: 0 }); });
 

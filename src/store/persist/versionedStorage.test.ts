@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDataIssueLog, getDataIssueLog } from '@/lib/dataIssues';
 import type { PersistedStoreConfig } from './types';
-import { createVersionedStorage, readPeerState, resetVersionedStorageSession } from './versionedStorage';
+import { createVersionedStorage, readPeerState, resetVersionedStorageSession, withoutPersistWrite, writeConfirmed, verifyConfirmed } from './versionedStorage';
 
 type Data = { count: number; label: string };
 const key = 'travel-toolkit-forecast-data';
@@ -18,12 +18,46 @@ describe('createVersionedStorage', () => {
   beforeEach(() => { vi.restoreAllMocks(); localStorage.clear(); resetVersionedStorageSession(); });
   afterEach(() => { resetVersionedStorageSession(); });
 
+  it('confirms equality without a write and refuses unequal or unreadable data', () => {
+    const value = { state: baseState, version: 1 };
+    localStorage.setItem(key, JSON.stringify(value));
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    expect(writeConfirmed(key, value)).toEqual({ ok: true, result: 'equal' });
+    expect(verifyConfirmed(key, value)).toEqual({ ok: true, result: 'equal' });
+    expect(set).not.toHaveBeenCalled();
+    expect(verifyConfirmed(key, { ...value, version: 0 })).toEqual({ ok: false, reason: 'io' });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
+    expect(writeConfirmed(key, value)).toEqual({ ok: false, reason: 'io' });
+  });
+
+  it('refuses confirmed writes after a newer envelope blocks the key', async () => {
+    const raw = envelope(baseState, 4);
+    localStorage.setItem(key, raw);
+    await createVersionedStorage(config()).getItem(key);
+    expect(verifyConfirmed(key, { state: baseState, version: 1 })).toEqual({ ok: false, reason: 'blocked' });
+    expect(writeConfirmed(key, { state: baseState, version: 1 })).toEqual({ ok: false, reason: 'blocked' });
+    expect(localStorage.getItem(key)).toBe(raw);
+  });
+
   it('returns valid current data without writing', async () => {
     const raw = envelope(baseState);
     localStorage.setItem(key, raw);
     const set = vi.spyOn(Storage.prototype, 'setItem');
     expect(await createVersionedStorage(config()).getItem(key)).toEqual({ state: baseState, version: 1 });
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it('upgrades old and current v1 envelopes before allowing a confirmed write', async () => {
+    for (const version of [0, 1]) {
+      localStorage.clear();
+      resetVersionedStorageSession();
+      localStorage.setItem(key, envelope(baseState, version));
+      const storage = createVersionedStorage(config());
+      await storage.getItem(key);
+      const next = { state: { count: 2, label: 'saved' }, version: 1 };
+      expect(writeConfirmed(key, next)).toEqual({ ok: true, result: 'written' });
+      expect(localStorage.getItem(key)).toBe(JSON.stringify(next));
+    }
   });
 
   it('migrates once: backup written once, migrated value written once, second read writes nothing', async () => {
@@ -134,6 +168,35 @@ describe('createVersionedStorage', () => {
     const value = { state: baseState, version: 1 }; localStorage.setItem(key, JSON.stringify(value));
     const set = vi.spyOn(Storage.prototype, 'setItem'); await createVersionedStorage(config()).setItem(key, value);
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it('suppresses only the confirmed write so a subscriber revert is persisted', async () => {
+    const storage = createVersionedStorage(config());
+    const confirmed = { state: baseState, version: 1 };
+    const changed = { state: { count: 2, label: 'changed' }, version: 1 };
+    localStorage.setItem(key, JSON.stringify(confirmed));
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    withoutPersistWrite(key, confirmed, () => {
+      storage.setItem(key, confirmed);
+      storage.setItem(key, changed);
+      storage.setItem(key, confirmed);
+    });
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(confirmed));
+    expect(set.mock.calls.filter(([name]) => name === key)).toHaveLength(2);
+  });
+
+  it('restores outer suppression after a nested call on the same key', async () => {
+    const storage = createVersionedStorage(config());
+    const outer = { state: baseState, version: 1 };
+    const nested = { state: { count: 2, label: 'nested' }, version: 1 };
+    localStorage.setItem(key, JSON.stringify(outer));
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    withoutPersistWrite(key, outer, () => {
+      withoutPersistWrite(key, nested, () => storage.setItem(key, nested));
+      storage.setItem(key, outer);
+    });
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(outer));
+    expect(set.mock.calls.filter(([name]) => name === key)).toHaveLength(0);
   });
 
   it('clearStorage removes the key and lifts the block', async () => {

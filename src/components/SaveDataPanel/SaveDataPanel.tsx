@@ -254,12 +254,14 @@ function SaveDataPanelDialog({
         setConfirmIntent({ type: 'imported-quick-save', slotIndex: result.slotIndex });
       } else if (result.type === 'no-home') {
         enterPick('live', 'save');
+      } else if (result.type === 'failed') {
+        cancelSaveContinuation();
       } else if (armed && (result.type === 'saved' || result.type === 'already-saved')) {
         // Already saved means nothing is at risk, so the continuation may proceed as well.
         onSaveComplete?.();
       }
     },
-    [continuationArmed, enterPick, onSaveComplete]
+    [cancelSaveContinuation, continuationArmed, enterPick, onSaveComplete]
   );
 
   const runSaveToSlot = useCallback(
@@ -269,13 +271,16 @@ function SaveDataPanelDialog({
         setDuplicate({ homeIndex: result.slotIndex, targetIndex: slotIndex });
         return;
       }
-      if (result.type !== 'saved') return;
+      if (result.type !== 'saved') {
+        if (result.type === 'failed') cancelSaveContinuation();
+        return;
+      }
       dispatchMode({ type: 'browse' });
       // The pressed control (an empty card's blank or a pick action) is gone or replaced, so focus
       // moves to the saved card's menu button rather than falling back to <body>.
       if (!completeLiveSave(slotIndex)) setPendingFocus({ type: 'menu', slotIndex });
     },
-    [completeLiveSave, dispatchMode]
+    [cancelSaveContinuation, completeLiveSave, dispatchMode]
   );
 
   const runCopy = useCallback(
@@ -304,6 +309,7 @@ function SaveDataPanelDialog({
 
       const result = saveCopy(sourceSnapshot, targetIndex);
       if (!result.ok) {
+        cancelSaveContinuation();
         pushToast({ type: 'error', title: t('copyFailedTitle'), message: t('copyFailedMessage') });
         return;
       }
@@ -317,7 +323,7 @@ function SaveDataPanelDialog({
       pushToast({ type: 'success', title: t('copySavedTitle'), message: t('copySavedMessage', { slot: labelOf(targetIndex) }) });
       setPendingFocus({ type: 'trip-name', slotIndex: targetIndex });
     },
-    [continuationArmed, dispatchMode, exitMode, labelOf, onSaveComplete, pushToast, t]
+    [cancelSaveContinuation, continuationArmed, dispatchMode, exitMode, labelOf, onSaveComplete, pushToast, t]
   );
 
   const { pendingFile, isImporting, selectFile, cancelImport, confirmImport } = useImportTrip({ cancelSaveContinuation });

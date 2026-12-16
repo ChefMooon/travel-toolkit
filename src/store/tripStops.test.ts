@@ -201,7 +201,7 @@ describe('snapshots and persistence', () => {
     const b = store().addStop({ label: 'B' })!;
     const costId = addCost('x', { location: { kind: 'leg', fromStopId: a, toStopId: b }, date: '2026-05-03' });
     const snapshot = store().getSnapshot();
-    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, snapshot).ok).toBe(true);
     store().resetTrip();
     const loaded = useSaveSlotStore.getState().loadFromSlot(0)!;
     store().loadSnapshot(loaded);

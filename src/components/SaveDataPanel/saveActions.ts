@@ -83,6 +83,7 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 
   const slotIndex = status.slotIndex;
   if (status.type === 'saved') {
+    if (!useSaveSlotStore.getState().verifySavedSlot(slotIndex).ok) return { type: 'failed' };
     if (notify) {
       useToastStore.getState().pushToast({
         type: 'success',
@@ -95,7 +96,7 @@ export function quickSaveActiveTrip({ confirmed = false, notify = true }: QuickS
 
   if (!confirmed && shouldConfirmFirstSave(guardTokenOf(snapshot))) return { type: 'needs-confirm', slotIndex };
 
-  const handle = recordSlotUndo(() => useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot));
+  const handle = recordSlotUndo(() => useSaveSlotStore.getState().saveToSlot(slotIndex, snapshot).ok);
   if (!handle) return { type: 'failed' };
 
   const cleanToken = trip.markCleanForUndo();
@@ -138,7 +139,7 @@ export function saveActiveTripToSlot(slotIndex: number): SaveToSlotResult {
   const duplicateIndex = findSlotIndexByTripId(store.slots, snapshot.tripId, slotIndex);
   if (duplicateIndex >= 0) return { type: 'duplicate', slotIndex: duplicateIndex };
 
-  if (!store.saveToSlot(slotIndex, snapshot)) return { type: 'failed' };
+  if (!store.saveToSlot(slotIndex, snapshot).ok) return { type: 'failed' };
   trip.markClean();
   clearImportedTripGuard();
   return { type: 'saved', slotIndex };

@@ -1,4 +1,6 @@
-import { createPersistedStore, readRecord } from './persist';
+import { createPersistedStore, readRecord, storageKey } from './persist';
+import { verifyConfirmed, writeConfirmed, withoutPersistWrite } from './persist/versionedStorage';
+import type { StorageWriteResult } from './persist/types';
 import {
   MAX_SAVE_SLOTS,
   MAX_SLOT_LABEL_LENGTH,
@@ -28,7 +30,8 @@ import i18n from '@/i18n';
 interface SaveSlotStore {
   slots: Array<SaveSlot | null>;
   labels: string[];
-  saveToSlot: (slotIndex: number, tripSnapshot: TripSnapshot) => boolean;
+  saveToSlot: (slotIndex: number, tripSnapshot: TripSnapshot) => SaveResult;
+  verifySavedSlot: (slotIndex: number) => StorageWriteResult;
   loadFromSlot: (slotIndex: number) => TripSnapshot | null;
   clearSlot: (slotIndex: number) => void;
   swapSlots: (firstSlotIndex: number, secondSlotIndex: number) => void;
@@ -37,7 +40,8 @@ interface SaveSlotStore {
   saveCopyToSlot: (slotIndex: number, sourceSnapshot: TripSnapshot, takenIds: string[]) => SaveCopyResult;
 }
 
-export type SaveCopyResult = { ok: true; tripId: string } | { ok: false };
+export type SaveResult = StorageWriteResult | { ok: false; reason: 'validation' };
+export type SaveCopyResult = { ok: true; tripId: string } | { ok: false; reason: 'validation' | 'blocked' | 'io' };
 
 type WorkingTripBridge = { getUuid: () => string; adoptMeta: (meta: TripMeta) => void };
 let workingTripBridge: WorkingTripBridge | null = null;
@@ -402,9 +406,14 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
       return {
         ...createDefaultState(),
 
+      verifySavedSlot: (slotIndex) => {
+        if (!isValidSlotIndex(slotIndex) || !get().slots[slotIndex]) return { ok: false, reason: 'io' };
+        return verifyConfirmed(storageKey('saveSlots'), { state: { slots: get().slots.map(toPersisted), labels: get().labels }, version: 1 });
+      },
+
       saveToSlot: (slotIndex, tripSnapshot) => {
         if (!isValidSlotIndex(slotIndex)) {
-          return false;
+          return { ok: false, reason: 'validation' };
         }
 
         const now = new Date().toISOString();
@@ -418,7 +427,7 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
             title: i18n.t('duplicateTripIdTitle'),
             message: i18n.t('duplicateTripIdSlotMessage', { id: snapshot.tripId, slot: labels[duplicateIndex] ?? getDefaultSlotLabel(duplicateIndex) }),
           });
-          return false;
+          return { ok: false, reason: 'validation' };
         }
 
         let adopted: TripMeta | undefined;
@@ -444,15 +453,13 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
           data: snapshot,
         };
 
-        set((state) => {
-          const nextSlots = ensureSlotArrayLength(state.slots);
-          const nextLabels = ensureLabelArrayLength(state.labels);
-          nextSlots[slotIndex] = slot;
-          return { slots: nextSlots, labels: nextLabels };
-        });
+        slots[slotIndex] = slot;
+        const envelope = { state: { slots: slots.map(toPersisted), labels }, version: 1 };
+        const result = writeConfirmed(storageKey('saveSlots'), envelope);
+        if (!result.ok) return result;
+        withoutPersistWrite(storageKey('saveSlots'), envelope, () => set({ slots, labels }));
         if (adopted) workingTripBridge?.adoptMeta(adopted);
-
-        return true;
+        return result;
       },
 
       loadFromSlot: (slotIndex) => {
@@ -566,7 +573,7 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
 
       saveCopyToSlot: (slotIndex, sourceSnapshot, takenIds) => {
         if (!isValidSlotIndex(slotIndex)) {
-          return { ok: false };
+          return { ok: false, reason: 'validation' };
         }
 
         // The copy is a separate trip with a new ID. Couple/cost UUIDs are kept on purpose: the
@@ -580,11 +587,12 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
           copy.meta = forkTripMeta(ensureTripMeta(sourceSnapshot, now).meta, now);
           copy.tripId = generateUniqueTripId([...slotTripIds, sourceSnapshot.tripId, ...takenIds]);
         } catch {
-          return { ok: false };
+          return { ok: false, reason: 'validation' };
         }
         copy.tripName = getCopyName(sourceSnapshot.tripName);
 
-        return get().saveToSlot(slotIndex, copy) ? { ok: true, tripId: copy.tripId } : { ok: false };
+        const result = get().saveToSlot(slotIndex, copy);
+        return result.ok ? { ok: true, tripId: copy.tripId } : result;
       },
       };
     }

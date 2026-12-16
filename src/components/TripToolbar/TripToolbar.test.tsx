@@ -7,7 +7,7 @@ import TripToolbar from '@/components/TripToolbar';
 import { activateLanguage } from '@/i18n';
 import { importWorkbook } from '@/lib/xlsx/importWorkbook';
 import { useTripStore } from '@/store/tripStore';
-import { useSaveSlotStore } from '@/store/saveSlotStore';
+import { useSaveSlotStore, type SaveResult } from '@/store/saveSlotStore';
 import { useToastStore } from '@/store/toastStore';
 import {
   SAVE_SLOT_SCHEMA_VERSION,
@@ -95,7 +95,8 @@ const mockStoreState = {
 const mockSaveStoreState: {
   slots: Array<SaveSlot | null>;
   labels: string[];
-  saveToSlot: ReturnType<typeof vi.fn<(slotIndex: number, snapshot: TripSnapshot) => boolean>>;
+  saveToSlot: ReturnType<typeof vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>>;
+  verifySavedSlot: () => { ok: true; result: 'equal' };
   loadFromSlot: ReturnType<typeof vi.fn<(slotIndex: number) => TripSnapshot | null>>;
   clearSlot: ReturnType<typeof vi.fn<(slotIndex: number) => void>>;
   swapSlots: ReturnType<typeof vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>>;
@@ -103,7 +104,8 @@ const mockSaveStoreState: {
 } = {
   slots: [null, null, null],
   labels: ['Slot 1', 'Slot 2', 'Slot 3'],
-  saveToSlot: vi.fn<(slotIndex: number, snapshot: TripSnapshot) => boolean>(),
+  saveToSlot: vi.fn<(slotIndex: number, snapshot: TripSnapshot) => SaveResult>(),
+  verifySavedSlot: () => ({ ok: true, result: 'equal' }),
   loadFromSlot: vi.fn<(slotIndex: number) => TripSnapshot | null>(),
   clearSlot: vi.fn<(slotIndex: number) => void>(),
   swapSlots: vi.fn<(firstSlotIndex: number, secondSlotIndex: number) => void>(),
@@ -184,11 +186,11 @@ describe('TripToolbar', () => {
           title: 'Duplicate trip ID',
           message: `Trip ID ${snapshot.tripId} is already saved.`,
         });
-        return false;
+        return { ok: false, reason: 'validation' };
       }
 
       mockSaveStoreState.slots[slotIndex] = createSlot(snapshot, slotIndex);
-      return true;
+      return { ok: true, result: 'written' };
     });
     mockSaveStoreState.loadFromSlot.mockImplementation(
       (slotIndex) => mockSaveStoreState.slots[slotIndex]?.data ?? null
@@ -487,7 +489,7 @@ describe('TripToolbar', () => {
   });
 
   it('does not reset when the store rejects the save', () => {
-    mockSaveStoreState.saveToSlot.mockImplementationOnce(() => false);
+    mockSaveStoreState.saveToSlot.mockImplementationOnce(() => ({ ok: false, reason: 'io' }));
 
     render(<TripToolbar />);
     startSaveAndNewTrip();

@@ -186,7 +186,7 @@ describe('v1.6.0 persisted data characterization', () => {
     seedPersisted(FIXTURE_KEYS.saveSlots, CORRUPT_SLOTS, V160_VERSIONS.saveSlots);
     await useSaveSlotStore.persist.rehydrate();
     expect(useSaveSlotStore.getState().slots[0]?.schemaVersion).toBe(99);
-    expect(useSaveSlotStore.getState().saveToSlot(2, { ...V160_TRIP, tripId: '888888' })).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(2, { ...V160_TRIP, tripId: '888888' }).ok).toBe(true);
     const stored = JSON.parse(localStorage.getItem(FIXTURE_KEYS.saveSlots) ?? 'null') as { state: { slots: Array<{ schemaVersion?: number } | null> } };
     expect(stored.state.slots[0]?.schemaVersion).toBe(99);
   });

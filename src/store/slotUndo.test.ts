@@ -28,7 +28,7 @@ describe('slotUndo', () => {
     store.saveToSlot(0, tripA);
     const before = useSaveSlotStore.getState().slots[0];
 
-    const handle = recordSlotUndo(() => store.saveToSlot(0, { ...tripA, tripName: 'Edited' }));
+    const handle = recordSlotUndo(() => store.saveToSlot(0, { ...tripA, tripName: 'Edited' }).ok);
     expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Edited');
 
     expect(handle).not.toBeNull();
@@ -82,12 +82,12 @@ describe('slotUndo', () => {
     const store = useSaveSlotStore.getState();
     store.saveToSlot(0, tripA);
 
-    expect(recordSlotUndo(() => store.saveToSlot(1, tripA))).toBeNull();
+    expect(recordSlotUndo(() => store.saveToSlot(1, tripA).ok)).toBeNull();
   });
 
   it('refuses to undo after a later unrelated write', () => {
     const store = useSaveSlotStore.getState();
-    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA));
+    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA).ok);
     store.saveToSlot(2, tripB);
     const current = useSaveSlotStore.getState();
 
@@ -99,7 +99,7 @@ describe('slotUndo', () => {
 
   it('refuses to undo after a label-only change', () => {
     const store = useSaveSlotStore.getState();
-    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA));
+    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA).ok);
     store.renameSlot(1, 'Renamed');
 
     expect(undoSlotChange(handle!)).toBe(false);

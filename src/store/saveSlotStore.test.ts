@@ -102,11 +102,111 @@ describe('saveSlotStore', () => {
     expect(findRelatedOlderSlotIndex(useSaveSlotStore.getState().slots, refreshed)).toBe(-1);
   });
 
+  it('preserves empty and occupied slots on storage failure and retries successfully', () => {
+    const initial = useSaveSlotStore.getState().slots;
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot)).toEqual({ ok: false, reason: 'io' });
+    expect(useSaveSlotStore.getState().slots).toBe(initial);
+    write.mockRestore();
+    expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot).ok).toBe(true);
+    const occupied = useSaveSlotStore.getState().slots;
+    const raw = localStorage.getItem('travel-toolkit-save-slots');
+    const denied = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('denied', 'SecurityError'); });
+    expect(useSaveSlotStore.getState().saveToSlot(0, { ...baseSnapshot, tripName: 'Changed' })).toEqual({ ok: false, reason: 'io' });
+    expect(useSaveSlotStore.getState().slots).toBe(occupied);
+    expect(localStorage.getItem('travel-toolkit-save-slots')).toBe(raw);
+    denied.mockRestore();
+    expect(useSaveSlotStore.getState().saveToSlot(0, { ...baseSnapshot, tripName: 'Changed' }).ok).toBe(true);
+  });
+
+  it('persists a different slot update made by a save subscriber', () => {
+    let changed = false;
+    const unsubscribe = useSaveSlotStore.subscribe(() => {
+      if (changed) return;
+      changed = true;
+      useSaveSlotStore.getState().renameSlot(1, 'Listener label');
+    });
+    try {
+      expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot).ok).toBe(true);
+      expect(JSON.parse(localStorage.getItem('travel-toolkit-save-slots')!).state.labels[1]).toBe('Listener label');
+    } finally { unsubscribe(); }
+  });
+
+  it('persists a subscriber change followed by a same-tick revert during save', () => {
+    let subscriberStep = 0;
+    const unsubscribe = useSaveSlotStore.subscribe(() => {
+      if (subscriberStep === 0) {
+        subscriberStep = 1;
+        useSaveSlotStore.getState().renameSlot(1, 'Temporary label');
+      } else if (subscriberStep === 1) {
+        subscriberStep = 2;
+        useSaveSlotStore.getState().renameSlot(1, 'Slot 2');
+      }
+    });
+    try {
+      expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot).ok).toBe(true);
+      const stored = JSON.parse(localStorage.getItem('travel-toolkit-save-slots')!);
+      expect(subscriberStep).toBe(2);
+      expect(stored.state.labels).toEqual(useSaveSlotStore.getState().labels);
+      expect(stored.state.labels[1]).toBe('Slot 2');
+      expect(stored.state.slots[0].data.tripId).toBe('111111');
+    } finally { unsubscribe(); }
+  });
+
+  it('writes the save slots key exactly once for a confirmed save', () => {
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot).ok).toBe(true);
+    expect(set.mock.calls.filter(([name]) => name === 'travel-toolkit-save-slots')).toHaveLength(1);
+  });
+
+  it('keeps slots, labels, and working metadata unchanged when the key is blocked', async () => {
+    useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
+    const raw = JSON.stringify({ state: { slots: [], labels: [] }, version: 99 });
+    const saved = useSaveSlotStore.getState().slots[0]!;
+    localStorage.setItem('travel-toolkit-save-slots', raw);
+    await useSaveSlotStore.persist.rehydrate();
+    useSaveSlotStore.setState({ slots: [saved, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
+    const blockedState = useSaveSlotStore.getState();
+    const blockedRaw = localStorage.getItem('travel-toolkit-save-slots');
+    const meta = saved.data.meta!;
+    const adopted: TripMeta[] = [];
+    registerWorkingTripBridge({ getUuid: () => meta.uuid, adoptMeta: (next) => adopted.push(next) });
+    const slotSnapshot = { ...baseSnapshot, tripId: '222222', meta };
+    expect(useSaveSlotStore.getState().verifySavedSlot(0)).toEqual({ ok: false, reason: 'blocked' });
+    expect(useSaveSlotStore.getState().saveToSlot(1, slotSnapshot)).toEqual({ ok: false, reason: 'blocked' });
+    expect(useSaveSlotStore.getState().saveCopyToSlot(1, slotSnapshot, [])).toEqual({ ok: false, reason: 'blocked' });
+    expect(useSaveSlotStore.getState().slots).toBe(blockedState.slots);
+    expect(useSaveSlotStore.getState().labels).toBe(blockedState.labels);
+    expect(adopted).toEqual([]);
+    expect(localStorage.getItem('travel-toolkit-save-slots')).toBe(blockedRaw);
+  });
+
+  it('verifies equal without a write after hydrating a saved slot', async () => {
+    expect(useSaveSlotStore.getState().saveToSlot(0, baseSnapshot).ok).toBe(true);
+    await useSaveSlotStore.persist.rehydrate();
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    set.mockClear();
+    expect(useSaveSlotStore.getState().verifySavedSlot(0)).toEqual({ ok: true, result: 'equal' });
+    expect(set.mock.calls.filter(([name]) => name === 'travel-toolkit-save-slots')).toHaveLength(0);
+  });
+
+  it('saves successfully after hydrating both legacy and current v1 envelopes', async () => {
+    seedPersisted(FIXTURE_KEYS.saveSlots, V160_SLOTS, V160_VERSIONS.saveSlots);
+    await useSaveSlotStore.persist.rehydrate();
+    expect(useSaveSlotStore.getState().saveToSlot(2, { ...baseSnapshot, tripId: '333333' }).ok).toBe(true);
+
+    resetVersionedStorageSession();
+    const current = localStorage.getItem(FIXTURE_KEYS.saveSlots)!;
+    localStorage.setItem(FIXTURE_KEYS.saveSlots, current);
+    await useSaveSlotStore.persist.rehydrate();
+    expect(useSaveSlotStore.getState().saveToSlot(2, { ...baseSnapshot, tripId: '444444' }).ok).toBe(true);
+  });
+
   it('saves to an empty slot and records metadata', () => {
     const ok = useSaveSlotStore.getState().saveToSlot(0, baseSnapshot);
     const slot = useSaveSlotStore.getState().slots[0];
 
-    expect(ok).toBe(true);
+    expect(ok.ok).toBe(true);
     expect(slot).not.toBeNull();
     expect(slot?.tripId).toBe('111111');
     expect(slot?.schemaVersion).toBe(SAVE_SLOT_SCHEMA_VERSION);
@@ -133,7 +233,7 @@ describe('saveSlotStore', () => {
     });
 
     expect(normalized.slots[0]?.data).not.toHaveProperty('theme');
-    expect(useSaveSlotStore.getState().saveToSlot(0, legacySnapshot)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, legacySnapshot).ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[0]?.data).not.toHaveProperty('theme');
     expect(useSaveSlotStore.getState().loadFromSlot(0)).not.toHaveProperty('theme');
   });
@@ -201,7 +301,7 @@ describe('saveSlotStore', () => {
       tripName: 'Trip Duplicate',
     });
 
-    expect(ok).toBe(false);
+    expect(ok.ok).toBe(false);
     expect(useSaveSlotStore.getState().slots[1]).toBeNull();
     const toasts = useToastStore.getState().toasts;
     expect(toasts[toasts.length - 1]?.title).toBe('Duplicate trip ID');
@@ -212,8 +312,8 @@ describe('saveSlotStore', () => {
     const adopted: TripMeta[] = [];
     registerWorkingTripBridge({ getUuid: () => meta.uuid, adoptMeta: (next) => adopted.push(next) });
     const original = { ...baseSnapshot, meta };
-    expect(useSaveSlotStore.getState().saveToSlot(0, original)).toBe(true);
-    expect(useSaveSlotStore.getState().saveToSlot(1, { ...original, tripId: '222222' })).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, original).ok).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(1, { ...original, tripId: '222222' }).ok).toBe(true);
     const fork = useSaveSlotStore.getState().slots[1]!.data.meta!;
     expect(fork.uuid).not.toBe(meta.uuid);
     expect(fork.forkedFrom).toBe(meta.uuid);
@@ -226,7 +326,7 @@ describe('saveSlotStore', () => {
     const saved = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
     useSaveSlotStore.getState().saveToSlot(0, saved);
     const uuid = useSaveSlotStore.getState().slots[0]!.data.meta!.uuid;
-    expect(useSaveSlotStore.getState().saveToSlot(0, useSaveSlotStore.getState().loadFromSlot(0)!)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, useSaveSlotStore.getState().loadFromSlot(0)!).ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[0]!.data.meta!.uuid).toBe(uuid);
   });
 
@@ -240,7 +340,7 @@ describe('saveSlotStore', () => {
 
   it('saving to an empty slot an unsaved trip keeps its uuid', () => {
     const source = { ...baseSnapshot, meta: { uuid: '11111111-1111-4111-8111-111111111111', createdAt: null, updatedAt: null, revision: 0, schemaVersion: 2, forkedFrom: null } };
-    expect(useSaveSlotStore.getState().saveToSlot(0, source)).toBe(true);
+    expect(useSaveSlotStore.getState().saveToSlot(0, source).ok).toBe(true);
     expect(useSaveSlotStore.getState().slots[0]!.data.meta).toEqual(source.meta);
   });
 
@@ -563,7 +663,7 @@ describe('saveSlotStore — copies, trip rename and duplicate lookup', () => {
   it('fails without writing when the source cannot be cloned', () => {
     const uncloneable = { ...baseSnapshot, couples: [() => {}] } as unknown as TripSnapshot;
 
-    expect(useSaveSlotStore.getState().saveCopyToSlot(0, uncloneable, [])).toEqual({ ok: false });
+    expect(useSaveSlotStore.getState().saveCopyToSlot(0, uncloneable, [])).toEqual({ ok: false, reason: 'validation' });
     expect(useSaveSlotStore.getState().slots[0]).toBeNull();
   });
 
@@ -581,7 +681,7 @@ describe('saveSlotStore — copies, trip rename and duplicate lookup', () => {
   it('fails without writing when no unique ID can be generated', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
 
-    expect(useSaveSlotStore.getState().saveCopyToSlot(0, baseSnapshot, ['100000'])).toEqual({ ok: false });
+    expect(useSaveSlotStore.getState().saveCopyToSlot(0, baseSnapshot, ['100000'])).toEqual({ ok: false, reason: 'validation' });
     expect(useSaveSlotStore.getState().slots[0]).toBeNull();
   });
 

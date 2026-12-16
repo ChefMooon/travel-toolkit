@@ -53,7 +53,7 @@ export default function Topbar() {
     }
 
     const ok = saveToSlot(relatedSlotIndex, currentSnapshot);
-    if (!ok) {
+    if (!ok.ok) {
       return;
     }
 

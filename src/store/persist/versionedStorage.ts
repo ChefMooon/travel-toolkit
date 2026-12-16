@@ -4,11 +4,45 @@ import type { DataIssue } from '@/lib/tripDocument/issues';
 import { backupOnce } from './backup';
 import { quarantine } from './quarantine';
 import { rawGet, rawRemove, rawSet } from './rawStorage';
-import type { MigrationContext, MigrationResult, PersistedStoreConfig } from './types';
+import type { MigrationContext, MigrationResult, PersistedStoreConfig, StorageWriteResult } from './types';
 import { storageKey, type StoreId } from './keys';
 
 const effectiveState = new Map<string, Record<string, unknown>>();
 const blockedKeys = new Set<string>();
+const suppressedWrites = new Map<string, string>();
+
+export function withoutPersistWrite<T>(name: string, value: unknown, action: () => T): T {
+  const previous = suppressedWrites.get(name);
+  suppressedWrites.set(name, JSON.stringify(value));
+  try { return action(); } finally {
+    if (previous === undefined) suppressedWrites.delete(name);
+    else suppressedWrites.set(name, previous);
+  }
+}
+
+export function verifyConfirmed<P extends object>(name: string, value: StorageValue<P>): StorageWriteResult {
+  if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+  try {
+    const existing = rawGet(name);
+    if (!existing.ok || existing.value !== JSON.stringify(value)) return { ok: false, reason: 'io' };
+    return { ok: true, result: 'equal' };
+  } catch { return { ok: false, reason: 'io' }; }
+}
+
+export function writeConfirmed<P extends object>(name: string, value: StorageValue<P>): StorageWriteResult {
+  if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+  let serialized: string;
+  try { serialized = JSON.stringify(value); } catch { return { ok: false, reason: 'io' }; }
+  const existing = rawGet(name);
+  if (!existing.ok) return { ok: false, reason: 'io' };
+  if (existing.value === serialized) {
+    if (record(value.state)) effectiveState.set(name, value.state);
+    return { ok: true, result: 'equal' };
+  }
+  if (!rawSet(name, serialized)) return { ok: false, reason: 'io' };
+  if (record(value.state)) effectiveState.set(name, value.state);
+  return { ok: true, result: 'written' };
+}
 
 function issue(config: PersistedStoreConfig<unknown, object>, code: string, action: DataIssue['action']): void {
   reportDataIssues(`storage:${config.id}`, [{ code, path: '', action }]);
@@ -133,11 +167,16 @@ export function createVersionedStorage<P extends object>(config: PersistedStoreC
       return null;
     },
     setItem(name, value) {
+      let serialized: string;
+      try { serialized = JSON.stringify(value); } catch { return; }
+      if (suppressedWrites.get(name) === serialized) {
+        suppressedWrites.delete(name);
+        return;
+      }
       if (blockedKeys.has(name)) {
         issue(config, 'writes-blocked', 'blocked');
         return;
       }
-      const serialized = JSON.stringify(value);
       const existing = rawGet(name);
       if (existing.ok && existing.value === serialized) {
         if (record(value.state)) effectiveState.set(name, value.state);

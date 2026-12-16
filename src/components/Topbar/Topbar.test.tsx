@@ -71,7 +71,7 @@ describe('Topbar', () => {
     });
 
     mockSaveStoreState.slots = [null, null, null];
-    mockSaveStoreState.saveToSlot.mockReturnValue(true);
+    mockSaveStoreState.saveToSlot.mockReturnValue({ ok: true, result: 'written' });
     mockToastStoreState.pushToast.mockReset();
 
     (useTripStore as unknown as ReturnType<typeof vi.fn>).mockImplementation(
