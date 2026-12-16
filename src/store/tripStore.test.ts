@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { useTripStore } from './tripStore';
+import { captureTripSaveIntent, completeTripSaveIntent, isTripSaveIntentCurrent, useTripStore } from './tripStore';
 import { generateTripId, generateUniqueTripId } from './tripId';
 import { useSettingsStore } from './settingsStore';
 import { useToastStore } from './toastStore';
-import { useSaveSlotStore } from './saveSlotStore';
+import { saveToSlotCoordinated, useSaveSlotStore } from './saveSlotStore';
 import { activateLanguage } from '@/i18n';
 import {
   MAX_GROUPS,
@@ -25,6 +25,58 @@ describe('tripStore — new actions', () => {
     useTripStore.getState().markClean();
     useSaveSlotStore.setState({ slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] });
     useToastStore.getState().clearToasts();
+    });
+
+    it('does not clean or continue an earlier save after the trip changes', () => {
+      useTripStore.getState().setTripName('Before save');
+      const continuation = vi.fn();
+      const intent = captureTripSaveIntent(continuation);
+      useTripStore.getState().setTripName('Newer edit');
+      expect(completeTripSaveIntent(intent)).toBe(false);
+      expect(useTripStore.getState().isDirty).toBe(true);
+      expect(useTripStore.getState().tripName).toBe('Newer edit');
+      expect(continuation).not.toHaveBeenCalled();
+    });
+
+    it('refuses an earlier save after trip identity changes even with matching content', () => {
+      const intent = captureTripSaveIntent();
+      useTripStore.getState().loadSnapshot(intent.snapshot);
+      expect(completeTripSaveIntent(intent)).toBe(false);
+    });
+
+    it('cleans and continues a confirmed unchanged save', () => {
+      useTripStore.getState().setTripName('Saved');
+      const continuation = vi.fn();
+      expect(completeTripSaveIntent(captureTripSaveIntent(continuation))).toBe(true);
+      expect(useTripStore.getState().isDirty).toBe(false);
+      expect(continuation).toHaveBeenCalledOnce();
+    });
+
+    it('adopts a confirmed fork only while the captured trip remains current', () => {
+      useTripStore.getState().setTripName('Forked save');
+      const adopted = { ...useTripStore.getState().meta, uuid: crypto.randomUUID() };
+      const continuation = vi.fn();
+      const intent = captureTripSaveIntent(continuation);
+      expect(completeTripSaveIntent(intent, adopted)).toBe(true);
+      expect(useTripStore.getState().meta.uuid).toBe(adopted.uuid);
+      expect(useTripStore.getState().isDirty).toBe(false);
+      expect(continuation).toHaveBeenCalledOnce();
+    });
+
+    it('finishes a coordinated save that forks an existing trip identity', async () => {
+      useTripStore.getState().setTripId('111111');
+      expect(useSaveSlotStore.getState().saveToSlot(0, useTripStore.getState().getSnapshot()).ok).toBe(true);
+      useTripStore.getState().setTripId('222222');
+      const intent = captureTripSaveIntent();
+      const result = await saveToSlotCoordinated(1, intent, () => isTripSaveIntentCurrent(intent), async (_value, guard) => (
+        guard() ? { ok: true, value: 'written' } : { ok: false, reason: 'conflict' }
+      ));
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error('save failed');
+      expect(result.adopted?.uuid).not.toBe(intent.snapshot.meta?.uuid);
+      expect(completeTripSaveIntent(intent, result.adopted)).toBe(true);
+      expect(useTripStore.getState().meta.uuid).toBe(useSaveSlotStore.getState().slots[1]?.data.meta?.uuid);
+      expect(useTripStore.getState().isDirty).toBe(false);
     });
 
     describe('trip id and dirty state', () => {

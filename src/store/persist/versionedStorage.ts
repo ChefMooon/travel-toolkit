@@ -4,13 +4,121 @@ import type { DataIssue } from '@/lib/tripDocument/issues';
 import { backupOnce } from './backup';
 import { quarantine } from './quarantine';
 import { rawGet, rawRemove, rawSet } from './rawStorage';
-import type { MigrationContext, MigrationResult, PersistedStoreConfig, StorageWriteResult } from './types';
+import type { CoordinatedResult, MigrationContext, MigrationResult, PersistedStoreConfig, StorageWriteResult } from './types';
 import { storageKey, type StoreId } from './keys';
 
 const effectiveState = new Map<string, Record<string, unknown>>();
 const blockedKeys = new Set<string>();
 const unreadKeys = new Set<string>();
 const suppressedWrites = new Map<string, string>();
+
+/** Isolated opt-in coordinator. Existing Zustand adapters remain synchronous until cutover. */
+export function createStorageCoordinator<P extends object>(config: PersistedStoreConfig<unknown, P>, name: string) {
+  const storage = createVersionedStorage(config);
+  let expected: string | null | undefined;
+  let needsHydration = true;
+  let recoveryConflict = false;
+  let queue: Promise<void> = Promise.resolve();
+
+  function locked<T>(action: () => CoordinatedResult<T>): Promise<CoordinatedResult<T>> {
+    const operation = queue.then(async (): Promise<CoordinatedResult<T>> => {
+      if (typeof navigator === 'undefined' || !navigator.locks?.request) return { ok: false, reason: 'unavailable' };
+      try { return await navigator.locks.request(`travel-toolkit:${name}`, { mode: 'exclusive' }, action); }
+      catch { return { ok: false, reason: 'unavailable' }; }
+    });
+    queue = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  function hydrate(): CoordinatedResult<StorageValue<P> | null> {
+    const before = rawGet(name);
+    if (!before.ok) return { ok: false, reason: 'io' };
+    // Rehydration is not permission to adopt another tab's intervening write.
+    if (expected !== undefined && before.value !== expected) {
+      if (before.value !== null) {
+        try {
+          const parsed: unknown = JSON.parse(before.value);
+          if (record(parsed) && typeof parsed.version === 'number' && parsed.version > config.version) {
+            if (!quarantine(name, 'envelope-newer', before.value)) issue(config, 'quarantine-failed', 'write-failed');
+            blockedKeys.add(name);
+            issue(config, 'envelope-newer', 'quarantined');
+            return { ok: false, reason: 'blocked' };
+          }
+        } catch { /* Treat altered malformed bytes as a conflict. */ }
+      }
+      return { ok: false, reason: 'conflict' };
+    }
+    const value = storage.getItem(name) as StorageValue<P> | null;
+    if (unreadKeys.has(name)) return { ok: false, reason: 'io' };
+    if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+    const after = rawGet(name);
+    if (!after.ok) return { ok: false, reason: 'io' };
+    // The synchronous adapter reports migration write failures through issues;
+    // the coordinated API must also return them to its caller.
+    if (value !== null) {
+      let migrationWrite = before.value === null;
+      if (before.value !== null) {
+        try {
+          const parsed: unknown = JSON.parse(before.value);
+          if (record(parsed) && record(parsed.state)) {
+            const version = typeof parsed.version === 'number' ? parsed.version : 0;
+            migrationWrite = version < config.version || (config.migrate !== undefined && config.needsMigration?.(parsed.state, version) === true);
+          }
+        } catch { /* The adapter handles malformed envelopes. */ }
+      }
+      if (migrationWrite && after.value !== JSON.stringify(value)) return { ok: false, reason: 'io' };
+    }
+    expected = after.value;
+    needsHydration = false;
+    return { ok: true, value };
+  }
+
+  function mutate(value: StorageValue<P> | null, guard?: () => boolean): CoordinatedResult<'equal' | 'written'> {
+    if (recoveryConflict) return { ok: false, reason: 'conflict' };
+    // A failed read is unknown, not an empty baseline. Recover hydration first,
+    // then require the caller to reconsider the newly observed state.
+    if (needsHydration || expected === undefined) {
+      const recovered = hydrate();
+      if (recovered.ok) recoveryConflict = true;
+      return recovered.ok ? { ok: false, reason: 'conflict' } : recovered;
+    }
+    const current = rawGet(name);
+    if (!current.ok) return { ok: false, reason: 'io' };
+    if (current.value !== null) {
+      try {
+        const parsed: unknown = JSON.parse(current.value);
+        if (record(parsed) && typeof parsed.version === 'number' && parsed.version > config.version) {
+          if (!quarantine(name, 'envelope-newer', current.value)) issue(config, 'quarantine-failed', 'write-failed');
+          blockedKeys.add(name);
+          issue(config, 'envelope-newer', 'quarantined');
+          return { ok: false, reason: 'blocked' };
+        }
+      } catch { /* An altered malformed value is a conflict. */ }
+    }
+    if (blockedKeys.has(name)) return { ok: false, reason: 'blocked' };
+    if (current.value !== expected || (guard && !guard())) return { ok: false, reason: 'conflict' };
+    let next: string | null;
+    try { next = value === null ? null : JSON.stringify(value); } catch { return { ok: false, reason: 'io' }; }
+    if (next === current.value) return { ok: true, value: 'equal' };
+    if (!(next === null ? rawRemove(name) : rawSet(name, next))) return { ok: false, reason: 'io' };
+    const confirmed = rawGet(name);
+    if (!confirmed.ok || confirmed.value !== next) return { ok: false, reason: 'io' };
+    expected = next;
+    return { ok: true, value: 'written' };
+  }
+
+  return {
+    hydrate: () => locked(hydrate),
+    write: (value: StorageValue<P>, guard?: () => boolean) => {
+      // Capture bytes before waiting, so the request cannot follow later mutations.
+      let captured: StorageValue<P>;
+      try { captured = JSON.parse(JSON.stringify(value)) as StorageValue<P>; }
+      catch { return Promise.resolve({ ok: false, reason: 'io' } as const); }
+      return locked(() => mutate(captured, guard));
+    },
+    remove: (guard?: () => boolean) => locked(() => mutate(null, guard)),
+  };
+}
 
 export function withoutPersistWrite<T>(name: string, value: unknown, action: () => T): T {
   const previous = suppressedWrites.get(name);
@@ -19,6 +127,14 @@ export function withoutPersistWrite<T>(name: string, value: unknown, action: () 
     if (previous === undefined) suppressedWrites.delete(name);
     else suppressedWrites.set(name, previous);
   }
+}
+
+export function consumeSuppressedPersistWrite(name: string, value: unknown): boolean {
+  let serialized: string;
+  try { serialized = JSON.stringify(value); } catch { return false; }
+  if (suppressedWrites.get(name) !== serialized) return false;
+  suppressedWrites.delete(name);
+  return true;
 }
 
 export function verifyConfirmed<P extends object>(name: string, value: StorageValue<P>): StorageWriteResult {
@@ -172,10 +288,7 @@ export function createVersionedStorage<P extends object>(config: PersistedStoreC
     setItem(name, value) {
       let serialized: string;
       try { serialized = JSON.stringify(value); } catch { return; }
-      if (suppressedWrites.get(name) === serialized) {
-        suppressedWrites.delete(name);
-        return;
-      }
+      if (consumeSuppressedPersistWrite(name, value)) return;
       if (blockedKeys.has(name) || unreadKeys.has(name)) {
         issue(config, 'writes-blocked', 'blocked');
         return;

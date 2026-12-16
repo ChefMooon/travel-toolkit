@@ -1,4 +1,7 @@
-import { useSaveSlotStore } from './saveSlotStore';
+import { slotStateEnvelope, useSaveSlotStore } from './saveSlotStore';
+import { storageKey } from './persist';
+import { withoutPersistWrite } from './persist/versionedStorage';
+import type { CoordinatedResult } from './persist/types';
 import type { SaveSlot } from './types';
 
 // In-memory only: undo handles do not survive a reload. Cloud slots will need server-side
@@ -37,4 +40,24 @@ export function undoSlotChange(handle: SlotUndoHandle): boolean {
   }
   useSaveSlotStore.setState({ slots: handle.before.slots, labels: handle.before.labels });
   return true;
+}
+
+/** Opt-in undo for coordinated storage; the writer invokes the guard under its lock. */
+export async function undoSlotChangeCoordinated(
+  handle: SlotUndoHandle,
+  write: (value: ReturnType<typeof slotStateEnvelope>, guard: () => boolean) => Promise<CoordinatedResult<'equal' | 'written'>>,
+): Promise<CoordinatedResult<'equal' | 'written'>> {
+  const unchanged = () => {
+    const current = captureSlotState();
+    return current.slots === handle.after.slots && current.labels === handle.after.labels;
+  };
+  if (!unchanged()) return { ok: false, reason: 'conflict' };
+  const envelope = slotStateEnvelope(handle.before);
+  const result = await write(envelope, unchanged);
+  if (!result.ok) return result;
+  if (!unchanged()) return { ok: false, reason: 'conflict' };
+  withoutPersistWrite(storageKey('saveSlots'), envelope, () => useSaveSlotStore.setState(handle.before));
+  const current = captureSlotState();
+  return current.slots === handle.before.slots && current.labels === handle.before.labels
+    ? result : { ok: false, reason: 'conflict' };
 }

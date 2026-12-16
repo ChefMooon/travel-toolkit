@@ -1,6 +1,6 @@
 import { createPersistedStore, readRecord, storageKey } from './persist';
 import { verifyConfirmed, writeConfirmed, withoutPersistWrite } from './persist/versionedStorage';
-import type { StorageWriteResult } from './persist/types';
+import type { CoordinatedResult, StorageWriteResult } from './persist/types';
 import {
   MAX_SAVE_SLOTS,
   MAX_SLOT_LABEL_LENGTH,
@@ -26,6 +26,7 @@ import { migrateTripDocument } from '@/lib/tripDocument/migrate';
 import { sameTrip, refOfSlot, refOfSnapshot, type TripRef } from '@/lib/tripDocument';
 import { isReadableSlotSchema } from './types';
 import i18n from '@/i18n';
+import type { TripSaveIntent } from './tripStore';
 
 interface SaveSlotStore {
   slots: Array<SaveSlot | null>;
@@ -106,6 +107,11 @@ function toPersisted(slot: SaveSlot | null): PersistedSlotV2 | SaveSlot | null {
   if (isRecord(slot.data?.meta) && typeof slot.data.meta.schemaVersion === 'number' && slot.data.meta.schemaVersion > TRIP_DOC_SCHEMA_VERSION) return slot;
   if (isNewerSlotSchema(slot.schemaVersion)) return slot;
   return { id: slot.id, slotIndex: slot.slotIndex, schemaVersion: slot.schemaVersion, label: slot.label, savedAt: slot.savedAt, origin: slot.origin, sortOrder: slot.sortOrder, data: slot.data };
+}
+
+/** Capture the exact envelope used by slot writes without publishing state. */
+export function slotStateEnvelope(state: { slots: Array<SaveSlot | null>; labels: string[] }) {
+  return { state: { slots: state.slots.map(toPersisted), labels: [...state.labels] }, version: 1 };
 }
 
 function sanitizeSnapshot(snapshot: TripSnapshot): TripSnapshot {
@@ -339,6 +345,33 @@ function classifySlot(raw: unknown): 'null' | 'keep' | 'invalid' {
   return hasRequiredTripShape(sanitizeSnapshot(raw.data as unknown as TripSnapshot)) ? 'keep' : 'invalid';
 }
 
+function prepareSlotSave(slotIndex: number, tripSnapshot: TripSnapshot, state: Pick<SaveSlotStore, 'slots' | 'labels'>) {
+  if (!isValidSlotIndex(slotIndex)) return null;
+  const now = new Date().toISOString();
+  let snapshot = ensureTripMeta(sanitizeSnapshot(tripSnapshot), now);
+  const slots = ensureSlotArrayLength(state.slots);
+  const labels = ensureLabelArrayLength(state.labels);
+  const duplicateIndex = findDuplicateTripId(slots, snapshot.tripId, slotIndex);
+  if (duplicateIndex >= 0) {
+    useToastStore.getState().pushToast({ type: 'warning', title: i18n.t('duplicateTripIdTitle'), message: i18n.t('duplicateTripIdSlotMessage', { id: snapshot.tripId, slot: labels[duplicateIndex] ?? getDefaultSlotLabel(duplicateIndex) }) });
+    return null;
+  }
+  let adopted: TripMeta | undefined;
+  const originalUuid = snapshot.meta.uuid;
+  if (findSlotIndexByUuid(slots, originalUuid, slotIndex) >= 0) {
+    const forkMeta = forkTripMeta(snapshot.meta, now);
+    snapshot = { ...snapshot, meta: forkMeta };
+    if (workingTripBridge?.getUuid() === originalUuid) adopted = forkMeta;
+  }
+  const slot: SaveSlot = {
+    id: slots[slotIndex]?.id ?? newUuid(), origin: 'local', sortOrder: slotIndex, slotIndex,
+    schemaVersion: SAVE_SLOT_SCHEMA_VERSION, label: labels[slotIndex] ?? getDefaultSlotLabel(slotIndex),
+    ...deriveSlotSummary(snapshot), savedAt: new Date().toISOString(), data: snapshot,
+  };
+  slots[slotIndex] = slot;
+  return { slots, labels, slot, adopted };
+}
+
 export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Array<PersistedSlotV2 | SaveSlot | null>; labels: string[] }>({
   id: 'saveSlots',
   version: 1,
@@ -412,48 +445,9 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
       },
 
       saveToSlot: (slotIndex, tripSnapshot) => {
-        if (!isValidSlotIndex(slotIndex)) {
-          return { ok: false, reason: 'validation' };
-        }
-
-        const now = new Date().toISOString();
-        let snapshot = ensureTripMeta(sanitizeSnapshot(tripSnapshot), now);
-        const slots = ensureSlotArrayLength(get().slots);
-        const labels = ensureLabelArrayLength(get().labels);
-        const duplicateIndex = findDuplicateTripId(slots, snapshot.tripId, slotIndex);
-        if (duplicateIndex >= 0) {
-          useToastStore.getState().pushToast({
-            type: 'warning',
-            title: i18n.t('duplicateTripIdTitle'),
-            message: i18n.t('duplicateTripIdSlotMessage', { id: snapshot.tripId, slot: labels[duplicateIndex] ?? getDefaultSlotLabel(duplicateIndex) }),
-          });
-          return { ok: false, reason: 'validation' };
-        }
-
-        let adopted: TripMeta | undefined;
-        const originalUuid = snapshot.meta.uuid;
-        const homeIndex = findSlotIndexByUuid(slots, originalUuid, slotIndex);
-        if (homeIndex >= 0) {
-          const forkMeta = forkTripMeta(snapshot.meta, now);
-          snapshot = { ...snapshot, meta: forkMeta };
-          if (workingTripBridge?.getUuid() === originalUuid) adopted = forkMeta;
-        }
-
-        const nextLabel = labels[slotIndex] ?? getDefaultSlotLabel(slotIndex);
-
-        const slot: SaveSlot = {
-          id: slots[slotIndex]?.id ?? newUuid(),
-          origin: 'local',
-          sortOrder: slotIndex,
-          slotIndex,
-          schemaVersion: SAVE_SLOT_SCHEMA_VERSION,
-          label: nextLabel,
-          ...deriveSlotSummary(snapshot),
-          savedAt: new Date().toISOString(),
-          data: snapshot,
-        };
-
-        slots[slotIndex] = slot;
+        const prepared = prepareSlotSave(slotIndex, tripSnapshot, get());
+        if (!prepared) return { ok: false, reason: 'validation' };
+        const { slots, labels, slot, adopted } = prepared;
         const envelope = { state: { slots: slots.map(toPersisted), labels }, version: 1 };
         const result = writeConfirmed(storageKey('saveSlots'), envelope);
         if (!result.ok) return result;
@@ -598,3 +592,31 @@ export const useSaveSlotStore = createPersistedStore<SaveSlotStore, { slots: Arr
       };
     }
 );
+
+/** Prepare a slot save now, then publish it only if its captured intent is still current. */
+export async function saveToSlotCoordinated(
+  slotIndex: number,
+  intent: TripSaveIntent,
+  intentCurrent: () => boolean,
+  write: (value: ReturnType<typeof slotStateEnvelope>, guard: () => boolean) => Promise<CoordinatedResult<'equal' | 'written'>>,
+): Promise<{ ok: true; value: 'equal' | 'written'; adopted?: TripMeta } | { ok: false; reason: 'validation' | 'blocked' | 'io' | 'conflict' | 'unavailable' }> {
+  const before = useSaveSlotStore.getState();
+  let captured: TripSnapshot;
+  try { captured = JSON.parse(intent.serialized) as TripSnapshot; }
+  catch { return { ok: false, reason: 'validation' }; }
+  const prepared = prepareSlotSave(slotIndex, captured, before);
+  if (!prepared) return { ok: false, reason: 'validation' };
+  const unchanged = () => {
+    const current = useSaveSlotStore.getState();
+    return current.slots === before.slots && current.labels === before.labels && intentCurrent();
+  };
+  if (!unchanged()) return { ok: false, reason: 'conflict' };
+  const envelope = slotStateEnvelope(prepared);
+  const result = await write(envelope, unchanged);
+  if (!result.ok) return result;
+  if (!unchanged()) return { ok: false, reason: 'conflict' };
+  withoutPersistWrite(storageKey('saveSlots'), envelope, () => useSaveSlotStore.setState({ slots: prepared.slots, labels: prepared.labels }));
+  const current = useSaveSlotStore.getState();
+  if (current.slots !== prepared.slots || current.labels !== prepared.labels || !intentCurrent()) return { ok: false, reason: 'conflict' };
+  return { ok: true, value: result.value, adopted: prepared.adopted };
+}

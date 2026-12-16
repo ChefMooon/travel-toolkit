@@ -7,6 +7,7 @@ import {
   getTripSaveStatus,
   normalizePersistedSaveSlotState,
   registerWorkingTripBridge,
+  saveToSlotCoordinated,
   useSaveSlotStore,
 } from './saveSlotStore';
 import { useToastStore } from './toastStore';
@@ -14,7 +15,7 @@ import { MAX_TRIP_NAME_LENGTH, SAVE_SLOT_SCHEMA_VERSION, type SaveSlot, type Tri
 import { clearDataIssueLog, getDataIssueLog } from '@/lib/dataIssues';
 import { V160_SLOTS, V160_TRIP, FIXTURE_KEYS, V160_VERSIONS } from './persistedFixtures';
 import { readPersisted, seedPersisted } from './persistTestHelpers';
-import { useTripStore } from './tripStore';
+import { useTripStore, type TripSaveIntent } from './tripStore';
 import { resetVersionedStorageSession } from './persist';
 import { computeSlotDetails } from '@/components/SaveDataPanel/slotDetails';
 
@@ -30,6 +31,8 @@ const baseSnapshot: TripSnapshot = {
   targetCurrency: 'USD',
 };
 
+const intentFor = (snapshot: TripSnapshot): TripSaveIntent => ({ snapshot, serialized: JSON.stringify(snapshot), identityRevision: 0, dateDraftError: '' });
+
 describe('saveSlotStore', () => {
   beforeEach(() => {
     resetVersionedStorageSession();
@@ -43,6 +46,52 @@ describe('saveSlotStore', () => {
     registerWorkingTripBridge(null);
     resetVersionedStorageSession();
     localStorage.clear();
+  });
+
+  it('does not publish a captured save when its intent changes while waiting', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let intentCurrent = true;
+    let writes = 0;
+    const save = saveToSlotCoordinated(0, intentFor(baseSnapshot), () => intentCurrent, async (_envelope, guard) => {
+      await gate;
+      if (!guard()) return { ok: false, reason: 'conflict' };
+      writes += 1;
+      return { ok: true, value: 'written' };
+    });
+    intentCurrent = false;
+    release();
+    expect(await save).toEqual({ ok: false, reason: 'conflict' });
+    expect(writes).toBe(0);
+    expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+  });
+
+  it('does not publish a save when slots change during the write', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const save = saveToSlotCoordinated(0, intentFor(baseSnapshot), () => true, async (_envelope, guard) => {
+      await gate;
+      return guard() ? { ok: true, value: 'written' } : { ok: false, reason: 'conflict' };
+    });
+    useSaveSlotStore.getState().renameSlot(1, 'Newer');
+    release();
+    expect(await save).toEqual({ ok: false, reason: 'conflict' });
+    expect(useSaveSlotStore.getState().labels[1]).toBe('Newer');
+    expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+  });
+
+  it('publishes the snapshot captured before waiting even if the input object changes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const snapshot = { ...baseSnapshot };
+    const save = saveToSlotCoordinated(0, intentFor(snapshot), () => true, async (_envelope, guard) => {
+      await gate;
+      return guard() ? { ok: true, value: 'written' } : { ok: false, reason: 'conflict' };
+    });
+    snapshot.tripName = 'Mutated input';
+    release();
+    expect((await save).ok).toBe(true);
+    expect(useSaveSlotStore.getState().slots[0]?.tripName).toBe('Trip One');
   });
 
   it('rejects an outer save when a subscriber replaces its target during publication', () => {

@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PersistedStoreConfig } from './types';
-import { createPersistedStore } from './createPersistedStore';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CoordinatedResult, PersistedStoreConfig } from './types';
+import { createCoordinatedPersistedStore, createPersistedStore } from './createPersistedStore';
 import { areStoresHydrated, resetHydrationRegistry, whenStoresHydrated } from './hydration';
 import { getStoreScopes } from './scopes';
-import { resetVersionedStorageSession } from './versionedStorage';
+import { resetVersionedStorageSession, withoutPersistWrite } from './versionedStorage';
 
 type State = { count: number; label: string };
 const defaults: State = { count: 0, label: 'default' };
@@ -59,5 +59,166 @@ describe('createPersistedStore', () => {
   it('whenStoresHydrated resolves', async () => {
     setup();
     await expect(whenStoresHydrated()).resolves.toBeUndefined();
+  });
+});
+
+describe('isolated coordinated Zustand storage', () => {
+  beforeEach(() => { localStorage.clear(); resetVersionedStorageSession(); resetHydrationRegistry(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  function setupCoordinated(onResult: (operation: 'hydrate' | 'write' | 'remove', result: CoordinatedResult<unknown>) => void = vi.fn()) {
+    const config: PersistedStoreConfig<State, State> = {
+      id: 'forecast', version: 0, scope: 'device-local', partialize: (state) => state,
+      validate: (raw, current) => ({ value: raw ? raw as State : current, issues: [] }),
+    };
+    return createCoordinatedPersistedStore(config, () => defaults, onResult);
+  }
+
+  it('completes hydration after the lock and preserves a direct edit made while waiting', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => { await gate; return run(); } } });
+    const raw = JSON.stringify({ state: { count: 8, label: 'saved' }, version: 0 });
+    localStorage.setItem('travel-toolkit-forecast-data', raw);
+    const results = vi.fn();
+    const { store } = setupCoordinated(results);
+    expect(areStoresHydrated()).toBe(false);
+    store.setState({ count: 7, label: 'edited' });
+    release();
+    await whenStoresHydrated();
+    expect(store.getState()).toEqual({ count: 7, label: 'edited' });
+    expect(localStorage.getItem('travel-toolkit-forecast-data')).toBe(raw);
+    expect(results).toHaveBeenCalledWith('hydrate', { ok: false, reason: 'conflict' });
+    store.setState({ count: 9 });
+    expect(localStorage.getItem('travel-toolkit-forecast-data')).toBe(raw);
+    vi.unstubAllGlobals();
+  });
+
+  it('finishes hydration and reports rejected lock or read errors without writing', async () => {
+    for (const failure of ['lock', 'read']) {
+      resetHydrationRegistry();
+      resetVersionedStorageSession();
+      const request = failure === 'lock' ? vi.fn().mockRejectedValue(new Error('no lock')) : vi.fn(async (_name, _opts, run) => run());
+      vi.stubGlobal('navigator', { locks: { request } });
+      const read = failure === 'read' ? vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no read'); }) : null;
+      const results = vi.fn();
+      const { store } = setupCoordinated(results);
+      await whenStoresHydrated();
+      expect(store.persist.hasHydrated()).toBe(true);
+      expect(results).toHaveBeenCalledWith('hydrate', { ok: false, reason: failure === 'lock' ? 'unavailable' : 'io' });
+      read?.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('recovers valid data through explicit rehydration after an initial read failure', async () => {
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => run() } });
+    localStorage.setItem('travel-toolkit-forecast-data', JSON.stringify({ state: { count: 8, label: 'saved' }, version: 0 }));
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no read'); });
+    const { store, coordinator } = setupCoordinated();
+    await whenStoresHydrated();
+    expect(store.getState()).toEqual(defaults);
+    read.mockRestore();
+    await store.persist.rehydrate();
+    expect(store.getState()).toEqual({ count: 8, label: 'saved' });
+    expect(await coordinator.write({ state: { count: 9, label: 'saved' }, version: 0 })).toEqual({ ok: true, value: 'written' });
+    expect(JSON.parse(localStorage.getItem('travel-toolkit-forecast-data')!).state).toEqual({ count: 9, label: 'saved' });
+    vi.unstubAllGlobals();
+  });
+
+  it('never writes when the read still fails during a protected attempt', async () => {
+    const request = vi.fn(async (_name: string, _opts: unknown, run: () => unknown) => run());
+    vi.stubGlobal('navigator', { locks: { request } });
+    const raw = JSON.stringify({ state: { count: 8, label: 'saved' }, version: 0 });
+    localStorage.setItem('travel-toolkit-forecast-data', raw);
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no read'); });
+    const { coordinator } = setupCoordinated();
+    await whenStoresHydrated();
+    expect(await coordinator.write({ state: { count: 7, label: 'edited' }, version: 0 })).toEqual({ ok: false, reason: 'io' });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(set).not.toHaveBeenCalled();
+    read.mockRestore();
+    expect(localStorage.getItem('travel-toolkit-forecast-data')).toBe(raw);
+  });
+
+  it('keeps edited data when a failed initial read later recovers during a write', async () => {
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => run() } });
+    const raw = JSON.stringify({ state: { count: 8, label: 'saved' }, version: 0 });
+    localStorage.setItem('travel-toolkit-forecast-data', raw);
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no read'); });
+    let resolveWrite!: () => void;
+    const writeSettled = new Promise<void>((resolve) => { resolveWrite = resolve; });
+    const results = vi.fn((operation: string) => { if (operation === 'write') resolveWrite(); });
+    const { store } = setupCoordinated(results);
+    await whenStoresHydrated();
+    read.mockRestore();
+    store.setState({ count: 7, label: 'edited' });
+    await writeSettled;
+    expect(results).toHaveBeenCalledWith('write', { ok: false, reason: 'conflict' });
+    await store.persist.rehydrate();
+    expect(results).toHaveBeenLastCalledWith('hydrate', { ok: false, reason: 'conflict' });
+    expect(store.getState()).toEqual({ count: 7, label: 'edited' });
+    store.setState({ count: 10 });
+    expect(results).toHaveBeenLastCalledWith('write', { ok: false, reason: 'conflict' });
+    expect(localStorage.getItem('travel-toolkit-forecast-data')).toBe(raw);
+  });
+
+  it.each(['write', 'remove'] as const)('reports conflict when rehydration overlaps a pending coordinator %s', async (operation) => {
+    let release!: () => void;
+    let started!: () => void;
+    let held = false;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => { const result = run(); if (held) { started(); await gate; } return result; } } });
+    const results = vi.fn();
+    const { store, coordinator } = setupCoordinated(results);
+    await whenStoresHydrated();
+    held = true;
+    const pending = operation === 'write' ? coordinator.write({ state: { count: 3, label: 'x' }, version: 0 }) : coordinator.remove();
+    await entered;
+    const hydration = store.persist.rehydrate();
+    release();
+    await pending;
+    await hydration;
+    expect(results).toHaveBeenLastCalledWith('hydrate', { ok: false, reason: 'conflict' });
+  });
+
+  it('does not queue a duplicate write when publishing a confirmed envelope', async () => {
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => run() } });
+    const results = vi.fn();
+    const { store, coordinator } = setupCoordinated(results);
+    await whenStoresHydrated();
+    const next = { state: { count: 3, label: 'saved' }, version: 0 };
+    expect((await coordinator.write(next)).ok).toBe(true);
+    results.mockClear();
+    withoutPersistWrite('travel-toolkit-forecast-data', next, () => store.setState(next.state));
+    await Promise.resolve();
+    expect(results).not.toHaveBeenCalled();
+    expect(store.getState()).toEqual(next.state);
+  });
+
+  it('does not let a queued direct write hide an earlier lock failure', async () => {
+    let calls = 0;
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => {
+      calls += 1;
+      if (calls === 2) throw new Error('lock rejected');
+      return run();
+    } } });
+    let resolveWrites!: () => void;
+    const settled = new Promise<void>((resolve) => { resolveWrites = resolve; });
+    const failures: string[] = [];
+    const { store } = setupCoordinated((operation, result) => {
+      if (operation === 'write' && !result.ok) {
+        failures.push(result.reason);
+        if (failures.length === 2) resolveWrites();
+      }
+    });
+    await whenStoresHydrated();
+    store.setState({ count: 1 });
+    store.setState({ count: 2 });
+    await settled;
+    expect(failures).toEqual(['unavailable', 'conflict']);
+    expect(store.getState().count).toBe(2);
+    expect(localStorage.getItem('travel-toolkit-forecast-data')).toBeNull();
   });
 });

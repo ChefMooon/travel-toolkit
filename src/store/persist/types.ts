@@ -29,3 +29,6 @@ export interface PersistedStoreConfig<S, P extends object> {
 }
 
 export type StorageWriteResult = { ok: true; result: 'equal' | 'written' } | { ok: false; reason: 'blocked' | 'io' };
+
+export type CoordinatedFailure = 'blocked' | 'io' | 'conflict' | 'unavailable';
+export type CoordinatedResult<T> = { ok: true; value: T } | { ok: false; reason: CoordinatedFailure };

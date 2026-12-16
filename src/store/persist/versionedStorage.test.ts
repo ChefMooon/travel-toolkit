@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDataIssueLog, getDataIssueLog } from '@/lib/dataIssues';
 import type { PersistedStoreConfig } from './types';
-import { createVersionedStorage, readPeerState, resetVersionedStorageSession, withoutPersistWrite, writeConfirmed, verifyConfirmed } from './versionedStorage';
+import { createStorageCoordinator, createVersionedStorage, readPeerState, resetVersionedStorageSession, withoutPersistWrite, writeConfirmed, verifyConfirmed } from './versionedStorage';
 
 type Data = { count: number; label: string };
 const key = 'travel-toolkit-forecast-data';
@@ -13,6 +13,157 @@ function config(overrides: Partial<PersistedStoreConfig<unknown, Data>> = {}): P
   };
 }
 const envelope = (state: unknown, version = 1) => JSON.stringify({ state, version });
+
+describe('opt-in storage coordination', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks(); localStorage.clear(); resetVersionedStorageSession();
+    let tail = Promise.resolve();
+    vi.stubGlobal('navigator', { locks: { request: (_name: string, _options: unknown, run: () => unknown) => {
+      const result = tail.then(run);
+      tail = result.then(() => undefined, () => undefined);
+      return result;
+    } } });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); resetVersionedStorageSession(); });
+
+  it('serializes competing coordinators and preserves the losing snapshot', async () => {
+    localStorage.setItem(key, envelope(baseState));
+    const first = createStorageCoordinator(config(), key);
+    const second = createStorageCoordinator(config(), key);
+    expect((await first.hydrate()).ok).toBe(true);
+    expect((await second.hydrate()).ok).toBe(true);
+    const one = { state: { ...baseState, count: 2 }, version: 1 };
+    const two = { state: { ...baseState, count: 3 }, version: 1 };
+    const [won, lost] = await Promise.all([first.write(one), second.write(two)]);
+    expect(won).toEqual({ ok: true, value: 'written' });
+    expect(lost).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(one));
+  });
+
+  it('retries unknown hydration without overwriting recovered data', async () => {
+    localStorage.setItem(key, envelope(baseState));
+    const coordinator = createStorageCoordinator(config(), key);
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io' });
+    expect(await coordinator.write({ state: baseState, version: 1 })).toEqual({ ok: false, reason: 'io' });
+    read.mockRestore();
+    expect(await coordinator.write({ state: { ...baseState, count: 9 }, version: 1 })).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+    expect(await coordinator.write({ state: { ...baseState, count: 9 }, version: 1 })).toEqual({ ok: false, reason: 'conflict' });
+    expect((await coordinator.hydrate()).ok).toBe(true);
+    expect(await coordinator.write({ state: { ...baseState, count: 9 }, version: 1 })).toEqual({ ok: false, reason: 'conflict' });
+  });
+
+  it('does not replace an established baseline after a read error or rehydration', async () => {
+    localStorage.setItem(key, envelope(baseState));
+    const coordinator = createStorageCoordinator(config(), key);
+    await coordinator.hydrate();
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io' });
+    read.mockRestore();
+    const changed = envelope({ ...baseState, count: 4 });
+    localStorage.setItem(key, changed);
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'conflict' });
+    expect(await coordinator.write({ state: baseState, version: 1 })).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(changed);
+  });
+
+  it('rejects a newer envelope and leaves it intact', async () => {
+    localStorage.setItem(key, envelope(baseState));
+    const coordinator = createStorageCoordinator(config(), key);
+    await coordinator.hydrate();
+    const newer = envelope(baseState, 2);
+    localStorage.setItem(key, newer);
+    expect(await coordinator.remove()).toEqual({ ok: false, reason: 'blocked' });
+    expect(localStorage.getItem(key)).toBe(newer);
+  });
+
+  it('holds hydration for the lock and migrates under it', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const request = vi.fn(async (_name: string, _options: unknown, run: () => unknown) => { await gate; return run(); });
+    vi.stubGlobal('navigator', { locks: { request } });
+    localStorage.setItem(key, envelope(baseState, 0));
+    const coordinator = createStorageCoordinator(config(), key);
+    let finished = false;
+    const hydration = coordinator.hydrate().then((result) => { finished = true; return result; });
+    await Promise.resolve(); await Promise.resolve();
+    expect(finished).toBe(false);
+    expect(localStorage.getItem(key)).toBe(envelope(baseState, 0));
+    release();
+    expect((await hydration).ok).toBe(true);
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+  });
+
+  it('creates a missing-key migration and coordinates removal', async () => {
+    const coordinator = createStorageCoordinator(config({ migrateMissing: () => baseState }), key);
+    expect(await coordinator.hydrate()).toEqual({ ok: true, value: { state: baseState, version: 1 } });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+    expect(await coordinator.remove()).toEqual({ ok: true, value: 'written' });
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(await coordinator.remove()).toEqual({ ok: true, value: 'equal' });
+  });
+
+  it('reports a failed migration write and does not establish a baseline', async () => {
+    localStorage.setItem(key, envelope(baseState, 0));
+    const original = Storage.prototype.setItem;
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    set.mockImplementation(function (this: Storage, name, value) {
+      if (name === key) throw new Error('denied');
+      return original.call(this, name, value);
+    });
+    const coordinator = createStorageCoordinator(config(), key);
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io' });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState, 0));
+  });
+
+  it('continues the queue after a rejected lock request and rejects unavailable locks', async () => {
+    const request = vi.fn().mockRejectedValueOnce(new Error('rejected')).mockImplementation(async (_name, _options, run) => run());
+    vi.stubGlobal('navigator', { locks: { request } });
+    const coordinator = createStorageCoordinator(config(), key);
+    const first = coordinator.hydrate();
+    const second = coordinator.hydrate();
+    expect(await first).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await second).toEqual({ ok: true, value: null });
+    vi.stubGlobal('navigator', {});
+    expect(await coordinator.write({ state: baseState, version: 1 })).toEqual({ ok: false, reason: 'unavailable' });
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it('captures the requested snapshot and checks the intent guard under the lock', async () => {
+    const coordinator = createStorageCoordinator(config(), key);
+    await coordinator.hydrate();
+    const snapshot = { state: { ...baseState }, version: 1 };
+    const write = coordinator.write(snapshot);
+    snapshot.state.count = 8;
+    expect(await write).toEqual({ ok: true, value: 'written' });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+    expect(await coordinator.write({ state: baseState, version: 1 })).toEqual({ ok: true, value: 'equal' });
+    expect(await coordinator.remove(() => false)).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+  });
+
+  it('rechecks the guard after waiting for the lock', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let hold = false;
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _opts: unknown, run: () => unknown) => {
+      if (hold) await gate;
+      return run();
+    } } });
+    localStorage.setItem(key, envelope(baseState));
+    const coordinator = createStorageCoordinator(config(), key);
+    await coordinator.hydrate();
+    hold = true;
+    let unchanged = true;
+    const write = coordinator.write({ state: { ...baseState, count: 5 }, version: 1 }, () => unchanged);
+    await Promise.resolve(); await Promise.resolve();
+    unchanged = false;
+    release();
+    expect(await write).toEqual({ ok: false, reason: 'conflict' });
+    expect(localStorage.getItem(key)).toBe(envelope(baseState));
+  });
+});
 
 describe('createVersionedStorage', () => {
   beforeEach(() => { vi.restoreAllMocks(); localStorage.clear(); resetVersionedStorageSession(); });
@@ -60,6 +211,18 @@ describe('createVersionedStorage', () => {
     const set = vi.spyOn(Storage.prototype, 'setItem');
     expect(await createVersionedStorage(config()).getItem(key)).toEqual({ state: baseState, version: 1 });
     expect(set).not.toHaveBeenCalled();
+  });
+
+  it('allows a later write after a transient rehydration read failure', async () => {
+    vi.stubGlobal('navigator', { locks: { request: async (_name: string, _options: unknown, run: () => unknown) => run() } });
+    localStorage.setItem(key, envelope(baseState));
+    const coordinator = createStorageCoordinator(config(), key);
+    expect((await coordinator.hydrate()).ok).toBe(true);
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('read'); });
+    expect(await coordinator.hydrate()).toEqual({ ok: false, reason: 'io' });
+    read.mockRestore();
+    expect(await coordinator.write({ state: { ...baseState, count: 2 }, version: 1 })).toEqual({ ok: true, value: 'written' });
+    vi.unstubAllGlobals();
   });
 
   it('upgrades old and current v1 envelopes before allowing a confirmed write', async () => {

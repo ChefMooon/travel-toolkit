@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useSaveSlotStore } from './saveSlotStore';
-import { recordSlotUndo, undoSlotChange } from './slotUndo';
+import { recordSlotUndo, undoSlotChange, undoSlotChangeCoordinated } from './slotUndo';
 import { useToastStore } from './toastStore';
 import type { TripSnapshot } from './types';
 
@@ -104,5 +104,40 @@ describe('slotUndo', () => {
 
     expect(undoSlotChange(handle!)).toBe(false);
     expect(useSaveSlotStore.getState().slots[0]?.tripId).toBe('111111');
+  });
+
+  it('rechecks undo state inside the writer and keeps newer edits while waiting', async () => {
+    const store = useSaveSlotStore.getState();
+    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA).ok)!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let writes = 0;
+    const undo = undoSlotChangeCoordinated(handle, async (_envelope, guard) => {
+      await gate;
+      if (!guard()) return { ok: false, reason: 'conflict' };
+      writes += 1;
+      return { ok: true, value: 'written' };
+    });
+    store.renameSlot(1, 'Newer label');
+    release();
+    expect(await undo).toEqual({ ok: false, reason: 'conflict' });
+    expect(writes).toBe(0);
+    expect(useSaveSlotStore.getState().labels[1]).toBe('Newer label');
+    expect(useSaveSlotStore.getState().slots[0]?.tripId).toBe('111111');
+  });
+
+  it('publishes coordinated undo only after confirmation', async () => {
+    const store = useSaveSlotStore.getState();
+    const handle = recordSlotUndo(() => store.saveToSlot(0, tripA).ok)!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const undo = undoSlotChangeCoordinated(handle, async (_envelope, guard) => {
+      await gate;
+      return guard() ? { ok: true, value: 'written' } : { ok: false, reason: 'conflict' };
+    });
+    expect(useSaveSlotStore.getState().slots[0]?.tripId).toBe('111111');
+    release();
+    expect(await undo).toEqual({ ok: true, value: 'written' });
+    expect(useSaveSlotStore.getState().slots[0]).toBeNull();
   });
 });

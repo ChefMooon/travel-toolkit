@@ -191,6 +191,8 @@ Explicit slot saves write the candidate envelope before publishing slot state. T
 
 All persisted stores go through `createPersistedStore` in `src/store/persist/`, which provides backup and quarantine protection.
 
+An opt-in storage coordinator and Zustand adapter are available for the planned trip and slot cutover. They serialize hydration and mutations under a per-key Web Lock, compare raw storage with the last confirmed baseline, and report conflicts or unavailable coordination. A failed read leaves the baseline unknown; recovery hydrates before a caller can reconsider its intent. If a direct edit arrives during hydration, the adapter preserves the edit, rejects persistence, and finishes hydration without replacing the in-memory state. Existing stores do not yet use this coordinator, so these protections are not active in the application.
+
 The trip reset flow restores the trip store to its initial state while preserving the currently active theme.
 
 ## Testing

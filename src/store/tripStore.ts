@@ -716,6 +716,47 @@ export const useTripStore = createPersistedStore<TripStore, TripContent & { meta
     }),
 );
 
+/** An explicit save's trip identity and content, captured before awaiting storage. */
+export interface TripSaveIntent {
+  readonly snapshot: TripSnapshot;
+  readonly serialized: string;
+  readonly identityRevision: number;
+  readonly dateDraftError: string;
+  readonly continueAction?: () => void;
+}
+
+export function captureTripSaveIntent(continueAction?: () => void): TripSaveIntent {
+  const state = useTripStore.getState();
+  const serialized = JSON.stringify(state.getSnapshot());
+  return { snapshot: JSON.parse(serialized) as TripSnapshot, serialized, identityRevision: state.tripIdentityRevision, dateDraftError: state.dateDraftError, continueAction };
+}
+
+export function isTripSaveIntentCurrent(intent: TripSaveIntent): boolean {
+  const state = useTripStore.getState();
+  return state.tripIdentityRevision === intent.identityRevision && state.dateDraftError === intent.dateDraftError
+    && JSON.stringify(state.getSnapshot()) === intent.serialized;
+}
+
+/** Call only after storage confirms the captured snapshot. */
+export function completeTripSaveIntent(intent: TripSaveIntent, adopted?: TripMeta): boolean {
+  if (!isTripSaveIntentCurrent(intent)) return false;
+  let confirmedIntent = intent;
+  if (adopted) {
+    const expected = JSON.stringify({ ...intent.snapshot, meta: adopted });
+    useTripStore.getState().adoptMeta(adopted);
+    const current = useTripStore.getState();
+    if (current.tripIdentityRevision !== intent.identityRevision || current.dateDraftError !== intent.dateDraftError || JSON.stringify(current.getSnapshot()) !== expected) return false;
+    confirmedIntent = { ...intent, snapshot: JSON.parse(expected) as TripSnapshot, serialized: expected };
+  }
+  const token = useTripStore.getState().markCleanForUndo();
+  if (!isTripSaveIntentCurrent(confirmedIntent)) {
+    useTripStore.getState().restoreCleanBaseline(token);
+    return false;
+  }
+  intent.continueAction?.();
+  return true;
+}
+
 registerWorkingTripBridge({
   getUuid: () => useTripStore.getState().meta.uuid,
   adoptMeta: (meta) => useTripStore.getState().adoptMeta(meta),
