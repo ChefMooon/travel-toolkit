@@ -1,22 +1,22 @@
 ---
 name: workbook-group-identity
 type: orc-plan
-status: APPROVED
+status: COMPLETED
 source_brainstorm: none
 planner: gpt-6.1-terra
-implementer: none
-dispatch: none
+implementer: codex gpt-6.1-terra medium
+dispatch: ctx_d21a0047cded
 created: 2026-12-15
-phases: 0/3
+phases: 3/3
 size: L
 files: 23
 plan_time: n/a
 plan_usage: n/a
-review: none
-reviewer: n/a
-review_rounds: 0
-findings: 0
-fixed: 0
+review: fixed
+reviewer: antigravity/gemini-4-hydrogen
+review_rounds: 2
+findings: 6
+fixed: 6
 dropped: 0
 fix_cats: {}
 fix_roots: {}
@@ -76,5 +76,34 @@ Run `npm run typecheck`, `npm test -- --run`, `npm run i18n:check`, `npm run cap
 - Owner approved the plan for commit.
 - Requested planner `gpt-6.1-terra`. Effective model and effort were not independently available.
 - Planning time and usage `n/a`.
+
+### 2. Plan recheck and implementer started (2026-12-16)
+
+- Recheck vs code at 7efe8e9: all plan paths exist, ADR 0002 is next free number, no conflict found. Plan-unowned xlsx files (costLinks, metaRows, exportWorkbook) not expected to change.
+- Implementer codex gpt-6.1-terra medium, dispatch ctx_d21a0047cded, run run_7ae818a47caf. Phase-by-phase: coordinator commits after each verified phase. Pre-start usage: codex session 43%, weekly 75%.
+
+### 3. Owner decisions for P1 (2026-12-16, via Gina)
+
+- Implementer asked about two format details. Approved: names are display-only; conflicting encodings = unparseable/non-array ID cell, non-string element, or count mismatch between visible name list and ID array. Shared costs write a blank assignment ID cell; blank and [] both read as none; a non-blank non-array cell is rejected. Sent to implementer; ADR (P3) must record both.
+
+### 4. Owner decision: drop name-count check (2026-12-16, via Gina)
+
+- Comma-joined visible names are ambiguous ('A, B' vs 'A' and 'B'). Approved option (a): ID array is sole source of truth; visible names never parsed in schema 3; supersedes the count-mismatch part of entry 3. Test for the A, B vs A and B case required. ADR (P3) must record it.
+
+### 5. P1 implemented, reviewed, committed (2026-12-16)
+
+- Implementer codex gpt-6.1-terra medium (P1 via terra_phase_1 low). Two follow-up rounds (stopsLinks ripple fixtures; test gaps and durable v2-reader emulation test). I removed the untracked __v161_scratch copy.
+- Review: antigravity gemini-4-hydrogen high, fixes-needed, 2 minor (split normalization before cardinality check; unguarded schema detection in singleSheetParser). Both fixed by the same implementer with regression tests; no re-review.
+- Checks (implementer): focused 155 pass, typecheck pass, full suite 1791 pass, build pass (circular-chunk/size warnings), diff --check pass. Hydrogen ran focused xlsx tests and typecheck.
+- Commit bdc6380 feat(xlsx): preserve group identity with schema 3 workbook IDs.
+- Limits: v2-reader compatibility is an inline emulation of name lookup, not the executed old reader; legacy cost and child ambiguity are exercised together.
+
+### 6. P2 and P3 committed (2026-12-16)
+
+- P2 (luna_phase_2, terra orchestrator): reviewed by gemini-4-hydrogen high, fixes-needed (2 major: misleading recovery text, missing generic-failure test; 2 minor: fr-FR grammar, ARCHITECTURE placement). All fixed by the same implementer; no re-review. Committed dc87b15. Checks: focused 204, i18n 814, typecheck, full suite 1798, build pass.
+- P3 ADR docs/decisions/0002-workbook-group-identity.md written by the implementer; I checked it against builders (columns H/K/S single sheet; Party E and C, Costs J three-sheet). No review run (docs only). Committed 1a68d0d.
+- Deviation noted: parsers still split visible names for schema 3 before validation replaces them with the ID array; docs say names are display-only and ignored.
+- Not run: npm run capture:readme-screenshots (no visible layout change; failure toast text only); manual owner checks pending (export both layouts, open in spreadsheet app, re-import).
+- cost: implement stage codex gpt-6.1-terra/medium; review stage antigravity gemini-4-hydrogen/high x2; usage n/a beyond pre-start codex session 43% / weekly 75%.
 
 <!-- run-log-end -->
