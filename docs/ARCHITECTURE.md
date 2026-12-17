@@ -170,7 +170,7 @@ finalCost = baseValue × (1 + effectiveMarkup / 100)
 
 ### Rounding
 
-Half-up rounding is used for per-group cost allocation. Any remainder introduced by rounding is applied to the first group so that distributed totals still match the original total exactly.
+Half-up rounding is used for per-group cost allocation. Any remainder introduced by rounding is applied to the first group when that keeps its share nonnegative. If the adjustment would make the first share negative, the rounded total is allocated as integer cents: each eligible group receives the quotient and the first remainder-count groups receive one extra cent. This keeps shares nonnegative while preserving exact totals.
 
 ## External Data and Integrations
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSummary,
+  buildCostBreakdown,
   formatCurrency,
   getCostWithMarkup,
   getEffectiveMarkup,
@@ -96,6 +97,57 @@ describe('getEffectiveMarkup and getCostWithMarkup', () => {
 });
 
 describe('splitCost', () => {
+  it('preserves the first-group remainder for negative shared totals', () => {
+    const shares = [...splitCost(makeCost({ value: -10 }), couples, 0).values()];
+    expect(shares).toEqual([-3.34, -3.33, -3.33]);
+    expect(Math.round(shares.reduce((sum, share) => sum + share, 0) * 100)).toBe(-1000);
+  });
+
+  it('allocates tiny totals as nonnegative cents for shared and subset targets', () => {
+    const fourCouples = [
+      ...couples,
+      { id: 'c4', name: 'Couple 4', colorIndex: 4, iconIndex: 4, sortOrder: 3 },
+    ];
+    const sharedCost = makeCost({ value: 0.02 });
+    const subsetCost = makeCost({
+      value: 0.01,
+      splitType: 'subset',
+      assignedCoupleIds: ['c1', 'c2', 'c3', 'c4'],
+      markupOverride: 100,
+    });
+
+    for (const cost of [sharedCost, subsetCost]) {
+      const allocation = splitCost(cost, fourCouples, 0);
+      const shares = fourCouples.map((couple) => allocation.get(couple.id)!);
+      expect(shares).toEqual([0.01, 0.01, 0, 0]);
+      expect(shares.every((share) => share >= 0)).toBe(true);
+      expect(Math.round(shares.reduce((sum, share) => sum + share, 0) * 100)).toBe(2);
+      expect([...allocation]).toEqual([...splitCost(cost, fourCouples, 0)]);
+    }
+    expect([...splitCost(makeCost({ value: 0 }), fourCouples, 0).values()]).toEqual([0, 0, 0, 0]);
+  });
+
+  it('keeps summaries and breakdowns reconciled for tiny shared allocations', () => {
+    const fourCouples = [
+      ...couples,
+      { id: 'c4', name: 'Couple 4', colorIndex: 4, iconIndex: 4, sortOrder: 3 },
+    ];
+    const cost = makeCost({ value: 0.02 });
+    const summaries = buildSummary(fourCouples, [cost], 0, []);
+    const breakdown = buildCostBreakdown({
+      couples: fourCouples,
+      costs: [cost],
+      stops: [],
+      globalMarkup: 0,
+      exchangeRates: [],
+    });
+
+    expect(summaries.map((summary) => summary.grandTotal)).toEqual([0.01, 0.01, 0, 0]);
+    expect(breakdown.byGroup.map((group) => group.amount)).toEqual([0.01, 0.01, 0, 0]);
+    expect(breakdown.total).toBe(0.02);
+    expect(breakdown.byType[0]?.byGroup.map((group) => group.amount)).toEqual([0.01, 0.01, 0, 0]);
+  });
+
   it('CALC-SPL-001 splits shared costs equally and includes zeroes for non-targets', () => {
     const cost = makeCost({ value: 90, splitType: 'shared' });
     const splits = splitCost(cost, couples, 0);

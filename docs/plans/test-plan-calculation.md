@@ -35,7 +35,8 @@ Out of scope:
 - For a cost with eligible targets, the sum of split amounts equals `roundHalfUp(totalWithMarkup)`.
 
 2. Rounding remainder policy
-- Any remainder introduced by equal-share rounding is assigned to the first eligible target couple.
+- Any remainder introduced by equal-share rounding is assigned to the first eligible target couple when that keeps its share nonnegative.
+- If the adjustment would make the first share negative, the rounded total is allocated as integer cents using quotient and remainder; the first remainder-count eligible targets receive one extra cent.
 
 3. Eligibility filtering
 - `subset` and `individual` assignments only pay to IDs that exist in `allCouples`.
@@ -76,6 +77,7 @@ Out of scope:
 - `CALC-SPL-005`: Markup applied before split
 - `CALC-SPL-006`: Invalid assigned IDs are ignored
 - `CALC-SPL-007`: No valid targets returns empty map
+- Tiny totals across more targets than cents produce deterministic nonnegative shares that reconcile exactly.
 
 ### D. Summary Engine
 - `CALC-SUM-001`: Single-currency summary values are correct
@@ -93,7 +95,7 @@ Out of scope:
 | Rule / Invariant | Test IDs |
 |---|---|
 | Conservation of value | CALC-SPL-001, CALC-SPL-002, CALC-SPL-003, CALC-SPL-004 |
-| Rounding remainder to first eligible target | CALC-SPL-002 |
+| Rounding remainder policy, including nonnegative cent fallback | CALC-SPL-002, tiny-total allocation test |
 | Eligibility filtering for subset/individual | CALC-SPL-003, CALC-SPL-004, CALC-SPL-006, CALC-SPL-007 |
 | Non-target couples receive zero | CALC-SPL-001, CALC-SPL-003, CALC-SPL-004 |
 | Summary subtotal consistency | CALC-SUM-001, CALC-SUM-002 |

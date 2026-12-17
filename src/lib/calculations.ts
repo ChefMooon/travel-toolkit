@@ -104,14 +104,24 @@ export function splitCost(
     return result;
   }
 
+  const roundedTotalWithMarkup = roundHalfUp(totalWithMarkup);
   const perCouple = roundHalfUp(totalWithMarkup / targetCoupleIds.length);
   const roundedTotal = roundHalfUp(perCouple * targetCoupleIds.length);
-  const remainder = roundHalfUp(roundHalfUp(totalWithMarkup) - roundedTotal);
+  const remainder = roundHalfUp(roundedTotalWithMarkup - roundedTotal);
+  const firstShare = roundHalfUp(perCouple + remainder);
 
-  targetCoupleIds.forEach((id, i) => {
-    const amount = i === 0 ? roundHalfUp(perCouple + remainder) : perCouple;
-    result.set(id, amount);
-  });
+  if (firstShare >= 0 || roundedTotalWithMarkup < 0) {
+    targetCoupleIds.forEach((id, i) => {
+      result.set(id, i === 0 ? firstShare : perCouple);
+    });
+  } else {
+    const totalCents = Math.round(roundedTotalWithMarkup * 100);
+    const baseCents = Math.floor(totalCents / targetCoupleIds.length);
+    const extraCentCount = totalCents - baseCents * targetCoupleIds.length;
+    targetCoupleIds.forEach((id, i) => {
+      result.set(id, (baseCents + (i < extraCentCount ? 1 : 0)) / 100);
+    });
+  }
 
   // Ensure all couples not in the target list get 0
   allCouples.forEach(c => {
