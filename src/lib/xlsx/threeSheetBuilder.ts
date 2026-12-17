@@ -2,6 +2,7 @@ import type { WorkBook } from 'xlsx';
 import type { ExportableSnapshot } from './types';
 import { XLSX_SCHEMA_VERSION } from './types';
 import {
+  GROUP_ID_HEADER, PARENT_ID_HEADER, ASSIGNMENT_IDS_HEADER,
   SHEET_SUMMARY,
   SHEET_COSTS,
   SHEET_PARTY,
@@ -54,7 +55,7 @@ export function buildThreeSheet(
 
   // ── Costs sheet ──
   const costsAoa: (string | number)[][] = [
-    [...COST_HEADERS, ...COST_LINK_HEADERS],
+    [...COST_HEADERS, ...COST_LINK_HEADERS, ASSIGNMENT_IDS_HEADER],
   ];
   const stops = snapshot.stops ?? [];
 
@@ -73,6 +74,7 @@ export function buildThreeSheet(
       cost.type ?? '',
       formatWhere(cost, stops),
       cost.date ?? '',
+      cost.splitType === 'shared' ? '' : JSON.stringify(cost.assignedCoupleIds),
     ] as (string | number)[]);
   }
 
@@ -90,20 +92,20 @@ export function buildThreeSheet(
   // ── Party sheet ──
   const partyAoa: (string | number)[][] = [
     ['Couples'],
-    ['Name', 'Color Index', 'Icon Index', 'Sort Order'],
+    ['Name', 'Color Index', 'Icon Index', 'Sort Order', GROUP_ID_HEADER],
   ];
 
   for (const couple of snapshot.couples) {
-    partyAoa.push([couple.name, couple.colorIndex, couple.iconIndex, couple.sortOrder]);
+    partyAoa.push([couple.name, couple.colorIndex, couple.iconIndex, couple.sortOrder, couple.id]);
   }
 
   partyAoa.push([]); // blank separator
   partyAoa.push(['Non-Paying Travellers']);
-  partyAoa.push(['Label', 'Parent Group']);
+  partyAoa.push(['Label', 'Parent Group', PARENT_ID_HEADER]);
 
   for (const npt of snapshot.nonPayingTravellers) {
     const parentName = snapshot.couples.find((c) => c.id === npt.coupleId)?.name ?? '';
-    partyAoa.push([npt.label, parentName]);
+    partyAoa.push([npt.label, parentName, npt.coupleId]);
   }
 
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(partyAoa), SHEET_PARTY);

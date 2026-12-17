@@ -34,6 +34,7 @@ export function parseSingleSheet(
   };
 
   // ── Metadata from A2:B7 ──
+  const schemaVersion = str(1, 0) === 'schema' ? Number(get(1, 1)) : NaN;
   const tripId = str(2, 1);
   const tripName = str(3, 1);
   const globalMarkup = Number(get(4, 1)) || 66;
@@ -55,6 +56,7 @@ export function parseSingleSheet(
   // ── Cost ledger from L3 downward ──
   const costs: Partial<CostEntry>[] = [];
   const rawCostLinks: RawCostLink[] = [];
+  const rawAssignmentIds: unknown[] = [];
   for (let r = SS_SECTION_DATA_START_ROW; r < aoa.length; r++) {
     const name = str(r, SS_COST_COL);
     if (!name) break; // end of cost data
@@ -76,6 +78,7 @@ export function parseSingleSheet(
       assignedCoupleIds,
       type: str(r, SS_COST_COL + 6) || null,
     });
+    rawAssignmentIds.push(get(r, SS_COST_COL + 7));
     rawCostLinks.push({ where: get(r, SS_COST_LINK_COL), dateCell: get(r, SS_COST_LINK_COL + 1) });
   }
 
@@ -106,6 +109,7 @@ export function parseSingleSheet(
     if (!name) break;
     couples.push({
       name,
+      id: str(r, SS_PARTY_COL + 4),
       colorIndex: Number(get(r, SS_PARTY_COL + 1)) || 1,
       iconIndex: Number(get(r, SS_PARTY_COL + 2)) || 1,
       sortOrder: Number(get(r, SS_PARTY_COL + 3)) || couples.length,
@@ -118,7 +122,7 @@ export function parseSingleSheet(
     if (!label) break;
     nonPayingTravellers.push({
       label,
-      coupleId: str(r, SS_NPT_COL + 1), // parent group name — resolved in validate step
+      coupleId: str(r, SS_NPT_COL + (schemaVersion >= 3 ? 2 : 1)),
     });
   }
 
@@ -134,8 +138,18 @@ export function parseSingleSheet(
   }
 
   return {
-    schemaVersion: Number(get(1, 1)),
+    schemaVersion,
     rawMeta,
+    identityHeaders: [str(1, SS_PARTY_COL + 4), str(1, SS_NPT_COL + 2), str(1, SS_COST_COL + 7)],
+    orphanedIdentity: [[SS_PARTY_COL, SS_PARTY_COL + 4], [SS_NPT_COL, SS_NPT_COL + 2], [SS_COST_COL, SS_COST_COL + 7]].some(([primary, identity]) => {
+      let ended = false;
+      for (let r = SS_SECTION_DATA_START_ROW; r < aoa.length; r++) {
+        if (!str(r, primary!)) ended = true;
+        if (ended && str(r, identity!)) return true;
+      }
+      return false;
+    }),
+    rawAssignmentIds,
     tripId,
     tripName,
     globalMarkup,

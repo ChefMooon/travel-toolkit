@@ -100,6 +100,7 @@ describe('Schema detection — marker-less fallback', () => {
   it('imports a recognized single-sheet workbook without its version value', async () => {
     const wb = buildSingleSheet(makeExportable(), XLSX);
     delete wb.Sheets['Trip']!['B2'];
+    for (const address of ['H2', 'K2', 'S2']) delete wb.Sheets['Trip']![address];
     const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
     const result = await importWorkbook({ arrayBuffer: async () => bytes } as File);
     expect(result.snapshot.tripName).toBe('Import Test');

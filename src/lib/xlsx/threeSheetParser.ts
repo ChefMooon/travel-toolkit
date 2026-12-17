@@ -84,6 +84,7 @@ export function parseThreeSheet(
   // Row 0 = headers, data from row 1
   const costs: Partial<CostEntry>[] = [];
   const rawCostLinks: RawCostLink[] = [];
+  const rawAssignmentIds: unknown[] = [];
   for (let r = 1; r < costsAoa.length; r++) {
     const name = str(costsAoa, r, 0);
     if (!name) break;
@@ -102,6 +103,7 @@ export function parseThreeSheet(
       assignedCoupleIds,
       type: str(costsAoa, r, 6) || null,
     });
+    rawAssignmentIds.push(costsAoa[r]?.[9] ?? null);
     rawCostLinks.push({ where: costsAoa[r]?.[7] ?? null, dateCell: costsAoa[r]?.[8] ?? null });
   }
 
@@ -142,6 +144,7 @@ export function parseThreeSheet(
     if (!name) break;
     couples.push({
       name,
+      id: str(partyAoa, r, 4),
       colorIndex: num(partyAoa, r, 1) || 1,
       iconIndex: num(partyAoa, r, 2) || 1,
       sortOrder: num(partyAoa, r, 3) || couples.length,
@@ -155,7 +158,7 @@ export function parseThreeSheet(
       if (!label) break;
       nonPayingTravellers.push({
         label,
-        coupleId: str(partyAoa, r, 1), // parent group name — resolved in validate step
+        coupleId: str(partyAoa, r, Number(meta['schema']) >= 3 ? 2 : 1), // parent group name — resolved in validate step
       });
     }
   }
@@ -163,6 +166,21 @@ export function parseThreeSheet(
   return {
     schemaVersion: Number(meta['schema']),
     rawMeta,
+    identityHeaders: [str(partyAoa, 1, 4), str(partyAoa, nptLabelRow + 1, 2), str(costsAoa, 0, 9)],
+    orphanedIdentity: (() => {
+      const orphan = (aoa: typeof summaryAoa, start: number, end: number, idCol: number) => {
+        let ended = false;
+        for (let r = start; r < end; r++) {
+          if (!str(aoa, r, 0)) ended = true;
+          if (ended && str(aoa, r, idCol)) return true;
+        }
+        return false;
+      };
+      return orphan(costsAoa, 1, costsAoa.length, 9)
+        || orphan(partyAoa, 2, coupleEndRow, 4)
+        || (nptLabelRow >= 0 && orphan(partyAoa, nptLabelRow + 2, partyAoa.length, 2));
+    })(),
+    rawAssignmentIds,
     tripId,
     tripName,
     globalMarkup,

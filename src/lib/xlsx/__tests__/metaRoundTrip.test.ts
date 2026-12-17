@@ -89,6 +89,13 @@ describe.each(['single-sheet', 'three-sheet'] as const)('%s XLSX metadata import
     const wb = build(schema, makeSnapshot());
     removeV2Meta(wb, schema);
     setWorkbookSchema(wb, schema, version);
+    if (schema === 'single-sheet') {
+      for (const address of ['H2', 'K2', 'S2']) delete wb.Sheets['Trip']![address];
+    } else {
+      delete wb.Sheets['Party']!['E2'];
+      delete wb.Sheets['Party']!['C5'];
+      delete wb.Sheets['Costs']!['J1'];
+    }
     const result = await importWorkbook(makeFile(wb));
     expect(result.snapshot.meta?.uuid).not.toBe(uuid);
     expect(result.snapshot.meta?.uuid).toMatch(/^[0-9a-f-]{36}$/i);
@@ -105,11 +112,11 @@ describe.each(['single-sheet', 'three-sheet'] as const)('%s XLSX metadata import
     expect(result.warnings).toContain('Invalid trip UUID in the file was replaced with a new one.');
   });
 
-  it('schema 3 imports with a warning', async () => {
+  it('schema 4 imports with a warning', async () => {
     const wb = build(schema, makeSnapshot());
-    setWorkbookSchema(wb, schema, 3);
+    setWorkbookSchema(wb, schema, 4);
     const result = await importWorkbook(makeFile(wb));
-    expect(result.warnings).toContain('Workbook schema 3 is newer than supported (2); imported best-effort.');
+    expect(result.warnings).toContain('Workbook schema 4 is newer than supported (3); imported best-effort.');
   });
 
   it('a Document Schema above 2 is set to 2 with a warning', async () => {

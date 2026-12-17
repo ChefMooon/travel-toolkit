@@ -50,11 +50,13 @@ export async function importWorkbook(file: File): Promise<ImportResult> {
   const schemaVersion = typeof rawSchema === 'number' && Number.isFinite(rawSchema) && rawSchema >= 1 ? rawSchema : 1;
   if (schemaVersion > XLSX_SCHEMA_VERSION) {
     warnings.push(`Workbook schema ${schemaVersion} is newer than supported (${XLSX_SCHEMA_VERSION}); imported best-effort.`);
-    reportDataIssues('xlsx-import', [{ code: 'xlsx-schema-newer', path: 'schema', action: 'repaired', detail: String(schemaVersion) }]);
   }
 
   const stats = { droppedLinkCount: 0 };
   const snapshot = validateImportedSnapshot(raw, warnings, stats);
+  if (schemaVersion > XLSX_SCHEMA_VERSION) {
+    reportDataIssues('xlsx-import', [{ code: 'xlsx-schema-newer', path: 'schema', action: 'repaired', detail: String(schemaVersion) }]);
+  }
 
   return { snapshot, warnings, droppedLinkCount: stats.droppedLinkCount };
 }

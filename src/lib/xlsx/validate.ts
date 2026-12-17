@@ -29,6 +29,16 @@ import type { CostLocation } from '@/store/types';
 import type { ExportableSnapshot, RawCostLink, RawImport, RawStop } from './types';
 import { parseDateCell } from './dateCell';
 import { parseWhere } from './costLinks';
+import { GROUP_ID_HEADER, PARENT_ID_HEADER, ASSIGNMENT_IDS_HEADER } from './constants';
+
+export class WorkbookIdentityError extends Error {
+  constructor(public readonly kind: 'invalid-identity' | 'legacy-ambiguity', message: string) { super(message); this.name = 'WorkbookIdentityError'; }
+}
+
+function invalidIdentity(): never {
+  throw new WorkbookIdentityError('invalid-identity', 'Invalid workbook identity data. Re-export the trip from a schema 3-capable reader.');
+}
+
 
 const VALID_CURRENCIES = new Set<string>(CURRENCIES);
 const VALID_REGIONS = new Set<string>(REGION_LIST);
@@ -39,6 +49,7 @@ export function validateImportedSnapshot(
   warnings: string[],
   stats?: { droppedLinkCount: number },
 ): ExportableSnapshot {
+  const identity = prepareIdentity(raw);
   const tripId = validateTripId(raw.tripId);
   const tripName = clampString(raw.tripName ?? 'Imported Trip', MAX_TRIP_NAME_LENGTH);
   const globalMarkup = clampNumber(raw.globalMarkup, 0, 9999, 66);
@@ -63,7 +74,7 @@ export function validateImportedSnapshot(
   }
 
   // Couples — deduplicate names
-  const couples = validateCouples(raw.couples ?? [], warnings);
+  const couples = validateCouples(raw.couples ?? [], warnings, identity);
   if (couples.length > MAX_GROUPS) {
     warnings.push(`Party truncated to ${MAX_GROUPS} groups.`);
     couples.length = MAX_GROUPS;
@@ -71,12 +82,13 @@ export function validateImportedSnapshot(
 
   // Build a name→id map from validated couples
   const coupleNameToId = new Map<string, string>();
-  for (const c of couples) {
-    coupleNameToId.set(c.name.toLowerCase(), c.id);
+  for (const [index, c] of couples.entries()) {
+    const original = String(raw.couples?.[index]?.name ?? 'Group').slice(0, MAX_GROUP_NAME_LENGTH).trim().toLowerCase() || 'group';
+    coupleNameToId.set(identity ? c.id : original, c.id);
   }
 
   // Non-paying travellers
-  const nonPayingTravellers = validateNPTs(raw.nonPayingTravellers ?? [], couples, coupleNameToId, warnings);
+  const nonPayingTravellers = validateNPTs(raw.nonPayingTravellers ?? [], couples, coupleNameToId, warnings, identity);
 
   // Stops (before costs, so Where cells can resolve)
   const { stops, keyToId } = validateStops(raw.rawStops ?? [], warnings);
@@ -89,6 +101,7 @@ export function validateImportedSnapshot(
     raw.rawCostLinks ?? [],
     keyToId,
     stats,
+    identity,
   );
   if (costs.length > MAX_COST_ENTRIES) {
     warnings.push(`Costs truncated to ${MAX_COST_ENTRIES} entries.`);
@@ -163,6 +176,46 @@ export function validateImportedSnapshot(
   return migrated.kind === 'ok' ? migrated.doc as unknown as ExportableSnapshot : result;
 }
 
+function prepareIdentity(raw: RawImport): boolean {
+  const headers = raw.identityHeaders ?? [];
+  const expected = [GROUP_ID_HEADER, PARENT_ID_HEADER, ASSIGNMENT_IDS_HEADER];
+  const version = raw.schemaVersion ?? 0;
+  const identity = version >= 3;
+  if (!identity) {
+    if (headers.some((h) => expected.includes(h))) invalidIdentity();
+    const counts = new Map<string, number>();
+    for (const group of raw.couples ?? []) {
+      const name = String(group.name ?? 'Group').slice(0, MAX_GROUP_NAME_LENGTH).trim().toLowerCase() || 'group';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    const refs = [ ...(raw.nonPayingTravellers ?? []).map((n) => n.coupleId ?? ''), ...(raw.costs ?? []).flatMap((c) => c.assignedCoupleIds ?? []) ];
+    if (refs.some((ref) => (counts.get(String(ref).trim().toLowerCase()) ?? 0) > 1)) {
+      throw new WorkbookIdentityError('legacy-ambiguity', 'Ambiguous group names. Reopen the source trip and distinguish group names or export it from an upgraded app.');
+    }
+    return false;
+  }
+  if (raw.orphanedIdentity || expected.some((h, i) => headers[i] !== h)) invalidIdentity();
+  if ((raw.couples?.length ?? 0) > MAX_GROUPS) invalidIdentity();
+  const ids = new Set<string>();
+  for (const group of raw.couples ?? []) {
+    if (typeof group.id !== 'string' || !group.id.trim() || ids.has(group.id)) invalidIdentity();
+    ids.add(group.id);
+  }
+  for (const traveller of raw.nonPayingTravellers ?? []) {
+    if (!traveller.coupleId || !ids.has(traveller.coupleId)) invalidIdentity();
+  }
+  for (const [index, cost] of (raw.costs ?? []).entries()) {
+    const cell = raw.rawAssignmentIds?.[index];
+    let parsed: unknown;
+    try { parsed = cell == null || cell === '' ? [] : JSON.parse(String(cell)); } catch { invalidIdentity(); }
+    if (!Array.isArray(parsed) || parsed.some((id) => typeof id !== 'string' || !id.trim() || !ids.has(id)) || new Set(parsed).size !== parsed.length) invalidIdentity();
+    const split = VALID_SPLIT_TYPES.has(String(cost.splitType)) ? cost.splitType : 'shared';
+    if ((split === 'shared' && parsed.length !== 0) || (split === 'individual' && parsed.length !== 1) || (split === 'subset' && parsed.length < 1)) invalidIdentity();
+    cost.assignedCoupleIds = parsed as string[];
+  }
+  return true;
+}
+
 function validateDate(raw: unknown): string {
   return typeof raw === 'string' && isValidDateOnly(raw) ? raw : '';
 }
@@ -210,6 +263,7 @@ export function _resetIdCounter(): void {
 function validateCouples(
   raw: Partial<Couple>[],
   warnings: string[],
+  identity: boolean,
 ): Couple[] {
   const seen = new Map<string, number>(); // lowercased name → count
   const result: Couple[] = [];
@@ -220,7 +274,7 @@ function validateCouples(
 
     const lower = name.toLowerCase();
     const count = seen.get(lower) ?? 0;
-    if (count > 0) {
+    if (!identity && count > 0) {
       const deduped = `${name} ${count + 1}`;
       warnings.push(`Duplicate group name "${name}" renamed to "${deduped}".`);
       name = deduped;
@@ -228,7 +282,7 @@ function validateCouples(
     seen.set(lower, count + 1);
 
     result.push({
-      id: nextId(),
+      id: identity ? c.id! : nextId(),
       name,
       colorIndex: clampNumber(c.colorIndex, 1, 10, ((result.length % 10) + 1)),
       iconIndex: clampNumber(c.iconIndex, 1, 10, ((result.length % 10) + 1)),
@@ -244,6 +298,7 @@ function validateNPTs(
   couples: Couple[],
   nameToId: Map<string, string>,
   warnings: string[],
+  identity: boolean,
 ): NonPayingTraveller[] {
   // Count per couple for limit enforcement
   const countPerCouple = new Map<string, number>();
@@ -256,7 +311,7 @@ function validateNPTs(
     let coupleId = String(npt.coupleId ?? '');
 
     // Try name lookup first
-    const byName = nameToId.get(coupleId.toLowerCase());
+    const byName = nameToId.get(identity ? coupleId : coupleId.trim().toLowerCase());
     if (byName) {
       coupleId = byName;
     } else if (!couples.some((c) => c.id === coupleId)) {
@@ -340,6 +395,7 @@ function validateCosts(
   rawLinks: RawCostLink[] = [],
   keyToId: Map<string, string> = new Map(),
   stats?: { droppedLinkCount: number },
+  identity = false,
 ): CostEntry[] {
   const result: CostEntry[] = [];
 
@@ -356,7 +412,7 @@ function validateCosts(
     const rawIds = c.assignedCoupleIds ?? [];
     const assignedCoupleIds: string[] = [];
     for (const raw of rawIds) {
-      const byName = nameToId.get(String(raw).toLowerCase());
+      const byName = nameToId.get(identity ? String(raw) : String(raw).trim().toLowerCase());
       if (byName) {
         assignedCoupleIds.push(byName);
       } else {

@@ -66,3 +66,8 @@ export const EXCHANGE_RATE_HEADERS = [
   'Rate to USD',
   'Overridden',
 ] as const;
+
+// Identity fields extend existing sections without moving their columns.
+export const GROUP_ID_HEADER = 'Group ID';
+export const PARENT_ID_HEADER = 'Parent Group ID';
+export const ASSIGNMENT_IDS_HEADER = 'Assigned Group IDs';

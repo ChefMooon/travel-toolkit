@@ -4,6 +4,7 @@ import { XLSX_SCHEMA_VERSION } from './types';
 import { formatWhere } from './costLinks';
 import { buildMetaRows } from './metaRows';
 import {
+  GROUP_ID_HEADER, PARENT_ID_HEADER, ASSIGNMENT_IDS_HEADER,
   COST_HEADERS,
   COST_LINK_HEADERS,
   STOP_HEADERS,
@@ -95,6 +96,7 @@ export function buildSingleSheet(
   rows[SS_SECTION_HEADER_ROW]![SS_PARTY_COL + 1] = 'Color Index';
   rows[SS_SECTION_HEADER_ROW]![SS_PARTY_COL + 2] = 'Icon Index';
   rows[SS_SECTION_HEADER_ROW]![SS_PARTY_COL + 3] = 'Sort Order';
+  rows[SS_SECTION_HEADER_ROW]![SS_PARTY_COL + 4] = GROUP_ID_HEADER;
 
   for (let i = 0; i < snapshot.couples.length; i++) {
     const couple = snapshot.couples[i]!;
@@ -104,6 +106,7 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_PARTY_COL + 1] = couple.colorIndex;
     rows[rowIdx]![SS_PARTY_COL + 2] = couple.iconIndex;
     rows[rowIdx]![SS_PARTY_COL + 3] = couple.sortOrder;
+    rows[rowIdx]![SS_PARTY_COL + 4] = couple.id;
   }
   maxCol = Math.max(maxCol, SS_PARTY_COL + 3);
 
@@ -114,6 +117,7 @@ export function buildSingleSheet(
   ensureRow(rows, SS_SECTION_HEADER_ROW);
   rows[SS_SECTION_HEADER_ROW]![SS_NPT_COL] = 'Label';
   rows[SS_SECTION_HEADER_ROW]![SS_NPT_COL + 1] = 'Parent Group';
+  rows[SS_SECTION_HEADER_ROW]![SS_NPT_COL + 2] = PARENT_ID_HEADER;
 
   for (let i = 0; i < snapshot.nonPayingTravellers.length; i++) {
     const npt = snapshot.nonPayingTravellers[i]!;
@@ -122,6 +126,7 @@ export function buildSingleSheet(
     ensureRow(rows, rowIdx);
     rows[rowIdx]![SS_NPT_COL] = npt.label;
     rows[rowIdx]![SS_NPT_COL + 1] = parentName;
+    rows[rowIdx]![SS_NPT_COL + 2] = npt.coupleId;
   }
   maxCol = Math.max(maxCol, SS_NPT_COL + 1);
 
@@ -134,6 +139,7 @@ export function buildSingleSheet(
     rows[SS_SECTION_HEADER_ROW]![SS_COST_COL + c] = COST_HEADERS[c]!;
   }
 
+  rows[SS_SECTION_HEADER_ROW]![SS_COST_COL + 7] = ASSIGNMENT_IDS_HEADER;
   for (let i = 0; i < snapshot.costs.length; i++) {
     const cost = snapshot.costs[i]!;
     const rowIdx = SS_SECTION_DATA_START_ROW + i;
@@ -146,6 +152,7 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_COST_COL + 4] = cost.splitType;
     rows[rowIdx]![SS_COST_COL + 5] = coupleNames;
     rows[rowIdx]![SS_COST_COL + 6] = cost.type ?? '';
+    rows[rowIdx]![SS_COST_COL + 7] = cost.splitType === 'shared' ? '' : JSON.stringify(cost.assignedCoupleIds);
   }
   maxCol = Math.max(maxCol, SS_COST_COL + COST_HEADERS.length - 1);
 

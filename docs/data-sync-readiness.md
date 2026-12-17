@@ -29,7 +29,7 @@ Three independent schema numbers are used:
 | --- | ---: | --- |
 | `TRIP_DOC_SCHEMA_VERSION` | 2 | Normalized trip document schema, stored in `meta.schemaVersion`. |
 | `SAVE_SLOT_SCHEMA_VERSION` | 2 | Persisted slot record schema, stored in each slot's `schemaVersion`. |
-| `XLSX_SCHEMA_VERSION` | 2 | Workbook import/export layout schema. |
+| `XLSX_SCHEMA_VERSION` | 3 | Workbook import/export layout schema. |
 
 The Zustand storage envelope remains `{ state, version }`. Current envelope versions are: trip 0, save slots 1, settings 0, timezone 0, currency 0, forecast 0, disclosure 1, and consent 0. These versions are separate from the three schemas above.
 
@@ -76,3 +76,12 @@ A later sync implementation still needs to provide an account-specific namespace
 On 2026-12-16, the Playwright Chromium 159.0.8154.6, Firefox 159.0, and WebKit 27.2 binaries launched on Windows. The verification origin was `http://127.0.0.1:5173`; `isSecureContext` was `true` and Web Locks were available in all three browsers. The full run passed 24 scenarios: two-tab conflict, newer-envelope, unavailable-locks, and rejected-lock-request for both protected keys in every browser. Competing writes remained in raw storage, local edits stayed in memory, and the expected feedback appeared. Each store used a fresh browser context. The save-before-new-trip continuation now requires the expected branch for each case: trip two-tab conflict and newer-envelope continued; unavailable-lock and rejected-lock trip writes were blocked; every save-slot case was blocked. The continuation check records the branch and verifies trip identity and revision, save-slot contents, and newly emitted success or failure feedback. Toasts are identified by ID rather than array position. A Chromium expiring-toast control passed with ID detection finding the new failure (`idDetectedFailure: true`) while the prior count-slice method missed it (`legacyCountDetectedFailure: false`). The inverted-branch control failed as intended, reporting `continued` where `blocked` was deliberately expected. Existing negative controls also behaved as intended: browser cleanup after injected work failure (`browserClosedAfterFailure: true`) passed; missing-version, cross-store leakage, one-of-three engine count, inverted trip conflict, injected destructive reset after a rejected save-slot write, and suppressed fresh failure feedback each failed at their intended assertions.
 
 The existing workbook export remains the recovery path for unsaved trip edits: export before leaving or reloading, then re-import the workbook. An already-open older client can still overwrite data because the static app has no server-side compare-and-swap authority; coordination protects cooperating current tabs only. This run used loopback; plain non-loopback HTTP was not exercised. Playwright WebKit is not a substitute for verification on an actual Safari/iOS device.
+
+
+### Workbook group identity
+
+Both workbook layouts export schema 3, independently of the trip document and storage versions. Single-sheet identity columns are H (group ID), K (parent ID), and S (assigned group IDs); the three-sheet Party sections append group and parent IDs, and Costs appends assigned IDs after Where and Date. Keep each identity cell with its record when sorting rows. Group IDs are opaque strings; cost assignment IDs are JSON arrays. Shared costs export a blank ID cell and accept either blank or `[]` on import. The visible group and assignment names are display-only in schema 3: edits and commas do not change associations and are not counted or compared to IDs.
+
+Missing, duplicate, dangling, repeated, malformed, or incorrectly cardinalized identity data is rejected. A markerless file carrying identity headers is rejected. Older schema 1/2 and recognized markerless files remain readable when their name references are unambiguous; ambiguous names must be distinguished in the source trip or exported from an upgraded app. Import creates an in-memory snapshot and does not rewrite existing files. Future schemas are imported best-effort only when their schema 3 identity fields pass validation.
+
+The v1.6.1 reader accepts newer workbook bytes best-effort but ignores identity fields; duplicate names can therefore be assigned to the wrong group. Faithful round trips require a schema 3-capable reader.

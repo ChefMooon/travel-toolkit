@@ -1,7 +1,7 @@
 import type { TripSnapshot } from '@/store/types';
 import type { META_LABELS } from './constants';
 
-export const XLSX_SCHEMA_VERSION = 2;
+export const XLSX_SCHEMA_VERSION = 3;
 
 export type ExportSchema = 'single-sheet' | 'three-sheet';
 
@@ -39,6 +39,9 @@ export interface RawCostLink {
 
 export type RawImport = Partial<ExportableSnapshot> & {
   schemaVersion?: number;
+  identityHeaders?: string[];
+  orphanedIdentity?: boolean;
+  rawAssignmentIds?: unknown[];
   rawMeta?: Partial<Record<(typeof META_LABELS)[number], string>>;
   rawStops?: RawStop[];
   rawCostLinks?: RawCostLink[];

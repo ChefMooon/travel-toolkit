@@ -114,7 +114,7 @@ describe('stops and cost links round trip', () => {
     expect(rows[1]!.slice(26, 31)).toEqual(['Stop #', 'Label', 'Code', 'Arrive', 'Depart']);
     expect(rows[2]!.slice(26, 29)).toEqual([1, 'London', 'LON']);
     expect(rows[1]![25]).toBeNull();
-    expect(rows[1]![18]).toBeNull();
+    expect(rows[1]![18]).toBe('Assigned Group IDs');
     // existing blocks do not move
     expect(rows[0]![3]).toBe('Travelling Party');
     expect(rows[0]![8]).toBe('Non-Paying Travellers');
@@ -132,7 +132,7 @@ describe('old-layout workbooks', () => {
     for (const addr of Object.keys(ws)) {
       if (addr.startsWith('H') || addr.startsWith('I')) delete ws[addr];
     }
-    ws['!ref'] = 'A1:G7';
+    ws['!ref'] = 'A1:J7';
     const result = await importWorkbook(toFile(wb));
     expect(result.snapshot.stops).toEqual([]);
     expect(result.snapshot.costs).toHaveLength(6);
@@ -164,7 +164,7 @@ describe('Where grammar, keys and degradation', () => {
     const snap = { ...makeSnapshot(), costs: whereCells.map((_, i) => cost(`k${i}`, `Cost ${i}`)) };
     const wb = buildThreeSheet(snap, XLSX);
     const costsAoa: unknown[][] = [
-      ['Name', 'Currency', 'Amount', 'Markup', 'Split', 'Assigned To', 'Type', 'Where', 'Date'],
+      ['Name', 'Currency', 'Amount', 'Markup', 'Split', 'Assigned To', 'Type', 'Where', 'Date', 'Assigned Group IDs'],
       ...whereCells.map((w, i) => [`Cost ${i}`, 'USD', 10, '', 'shared', '', '', w, dates[i] ?? null]),
     ];
     wb.Sheets[SHEET_COSTS] = XLSX.utils.aoa_to_sheet(costsAoa);
