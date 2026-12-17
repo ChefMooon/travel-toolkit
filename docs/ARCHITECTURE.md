@@ -60,6 +60,8 @@ Primary modules:
 - `src/store/tripStore.ts`
 - `src/lib/calculations.ts`
 
+Workbook schema 3 preserves group identity in both layouts. Names are display-only, and the assignment ID array is the sole source of truth; shared costs write a blank assignment ID cell. Typed import errors guide recovery for ambiguous legacy names and incomplete or edited identity data. Version 1.6.1 accepts newer workbooks best-effort and may misassign duplicate group names, so faithful round trips require a schema 3-capable reader. See [data sync readiness](data-sync-readiness.md) for the workbook contract and compatibility details.
+
 ### Currency Converter
 
 The `/currency` route renders `CurrencyTool`, a region-aware converter for 14 supported currencies. Each region exposes a subset, with USD and CAD always available.

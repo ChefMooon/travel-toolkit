@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Workbook import errors now explain recovery for ambiguous legacy group names and invalid schema 3 identity data. Version 1.6.1 may misassign duplicate group names when opening schema 3 workbooks.
 - Failed storage reads and replaced saves no longer allow an unverified trip reset or overwrite.
 - Save failures now keep the active trip available, report failure clearly, and offer a retry before any save-dependent replacement or reset.
 - Save-slot changes and save-dependent trip actions now wait for coordinated storage confirmation before reporting success.

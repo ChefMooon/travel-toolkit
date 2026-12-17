@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ExportableSnapshot } from '@/lib/xlsx/types';
+import { WorkbookIdentityError } from '@/lib/xlsx/validate';
 import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot } from '@/store/importedTripGuard';
 import { findSlotIndexByUuid, useSaveSlotStore } from '@/store/saveSlotStore';
 import type { ImportRateMode } from '@/store/settingsStore';
@@ -83,11 +84,13 @@ export function useImportTrip({ cancelSaveContinuation }: UseImportTripOptions) 
             message: t('tripImportedMessage', { trip: adjusted.tripName }),
           });
         }
-      } catch {
+      } catch (error) {
         pushToast({
           type: 'error',
           title: t('importFailed'),
-          message: t('couldNotReadFile'),
+          message: error instanceof WorkbookIdentityError
+            ? error.kind === 'legacy-ambiguity' ? t('importLegacyAmbiguityHelp') : t('importInvalidIdentityHelp')
+            : t('couldNotReadFile'),
         });
       } finally {
         runningRef.current = false;

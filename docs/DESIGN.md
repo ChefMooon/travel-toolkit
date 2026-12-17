@@ -255,6 +255,8 @@ Core flows:
 6. Start a new trip: review the active trip's save status, then save changes
    through Save Data Slots or start a new trip from its existing saved state
 
+Workbook import failures use the existing localized error toast. Typed errors explain how to resolve ambiguous legacy group names or invalid schema 3 identity data; failures preserve the active trip and follow the shared toast announcement and dismissal behavior.
+
 ## 8. Component Behavior Specification
 
 ### 8.1 Top Bar

@@ -9,6 +9,10 @@ import ToastViewport from '@/components/ToastViewport';
 import { exportWorkbook } from '@/lib/xlsx/exportWorkbook';
 import { buildExportFilename } from '@/lib/xlsx/filename';
 import { importWorkbook } from '@/lib/xlsx/importWorkbook';
+import * as XLSX from 'xlsx';
+import { buildSingleSheet } from '@/lib/xlsx/singleSheetBuilder';
+import { buildThreeSheet } from '@/lib/xlsx/threeSheetBuilder';
+import { SHEET_COSTS, SHEET_PARTY } from '@/lib/xlsx/constants';
 import { clearImportedTripGuard, guardTokenOf, markImportedTripMatchesSlot, shouldConfirmFirstSave } from '@/store/importedTripGuard';
 import { editSlotStateCoordinated, slotStateEnvelope, useSaveSlotStore } from '@/store/saveSlotStore';
 import { storageKey } from '@/store/persist/keys';
@@ -1617,11 +1621,99 @@ describe('SaveDataPanel', () => {
   });
 
   describe('import', () => {
-    function pickFile(name = 'trip.xlsx') {
+    function pickFile(name = 'trip.xlsx', file?: File) {
       const fileInput = document.querySelector('input[type="file"]');
       if (!(fileInput instanceof HTMLInputElement)) throw new Error('Could not find the import file input');
-      fireEvent.change(fileInput, { target: { files: [new File(['workbook'], name)] } });
+      fireEvent.change(fileInput, { target: { files: [file ?? new File(['workbook'], name)] } });
     }
+
+    async function workbookFile(layout: 'single-sheet' | 'three-sheet', issue?: 'legacy-ambiguity' | 'invalid-identity') {
+      const snapshot: ExportableSnapshot = {
+        ...importedSnapshot,
+        tripName: 'Identity fixture',
+        couples: [
+          { id: 'group-a', name: issue === 'legacy-ambiguity' ? 'Same name' : 'Group A', colorIndex: 1, iconIndex: 1, sortOrder: 0 },
+          { id: 'group-b', name: issue === 'legacy-ambiguity' ? 'Same name' : 'Group B', colorIndex: 2, iconIndex: 2, sortOrder: 1 },
+        ],
+        nonPayingTravellers: [],
+        costs: [{ id: 'cost-a', name: 'Identity cost', currency: 'EUR', value: 24, markupOverride: null, splitType: 'individual', assignedCoupleIds: ['group-a'], sortOrder: 0, type: 'other' }],
+      };
+      const wb = layout === 'single-sheet' ? buildSingleSheet(snapshot, XLSX) : buildThreeSheet(snapshot, XLSX);
+      if (issue) {
+        if (layout === 'single-sheet') {
+          const sheet = wb.Sheets.Trip!;
+          if (issue === 'legacy-ambiguity') {
+            sheet.B2!.v = 2;
+            for (const address of ['H2', 'H3', 'K2', 'S2', 'S3']) delete sheet[address];
+          } else delete sheet.H3;
+        } else {
+          const party = wb.Sheets[SHEET_PARTY]!;
+          const costs = wb.Sheets[SHEET_COSTS]!;
+          if (issue === 'legacy-ambiguity') {
+            wb.Sheets.Summary!['B1']!.v = 2;
+            for (const address of ['E2', 'E3', 'B7', 'C7', 'C8']) delete party[address];
+            for (const address of ['J1', 'J2']) delete costs[address];
+          } else delete party.E3;
+        }
+      }
+      const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+      return new File([bytes], `${layout}.xlsx`);
+    }
+
+    it.each([
+      ['single-sheet', 'legacy-ambiguity', 'This older workbook has group names that are not distinct.'],
+      ['three-sheet', 'legacy-ambiguity', 'This older workbook has group names that are not distinct.'],
+      ['single-sheet', 'invalid-identity', 'This workbook has incomplete or edited group identity data.'],
+      ['three-sheet', 'invalid-identity', 'This workbook has incomplete or edited group identity data.'],
+    ] as const)('imports real %s bytes and reports %s without changing trip or slots', async (layout, kind, message) => {
+      await seedSlot(0, { ...baseSnapshot, tripName: 'Saved baseline' });
+      useTripStore.getState().setTripName('Unsaved current trip');
+      const tripBefore = useTripStore.getState();
+      const slotsBefore = useSaveSlotStore.getState().slots;
+      const actual = await vi.importActual<typeof import('@/lib/xlsx/importWorkbook')>('@/lib/xlsx/importWorkbook');
+      vi.mocked(importWorkbook).mockImplementation((file) => actual.importWorkbook(file));
+      renderPanel();
+      pickFile(`${layout}.xlsx`, await workbookFile(layout, kind));
+      const importDialog = screen.getByRole('dialog', { name: /Import/ });
+      fireEvent.click(within(importDialog).getByRole('button', { name: 'Import' }));
+      await waitFor(() => expect(useToastStore.getState().toasts.at(-1)?.message).toContain(message));
+      expect(useToastStore.getState().toasts.at(-1)?.title).toBe('Import failed');
+      expect(useToastStore.getState().toasts.at(-1)?.type).toBe('error');
+      expect(useTripStore.getState().tripId).toBe(tripBefore.tripId);
+      expect(useTripStore.getState().tripName).toBe('Unsaved current trip');
+      expect(useTripStore.getState().isDirty).toBe(true);
+      expect(useSaveSlotStore.getState().slots).toEqual(slotsBefore);
+    });
+
+    it('reports a non-identity import failure without changing trip or slots', async () => {
+      await seedSlot(0, { ...baseSnapshot, tripName: 'Saved baseline' });
+      useTripStore.getState().setTripName('Unsaved current trip');
+      const tripBefore = useTripStore.getState();
+      const slotsBefore = useSaveSlotStore.getState().slots;
+      vi.mocked(importWorkbook).mockRejectedValue(new Error('Unrecognized workbook'));
+      renderPanel();
+      pickFile();
+      fireEvent.click(within(screen.getByRole('dialog', { name: /Import/ })).getByRole('button', { name: 'Import' }));
+      await waitFor(() => expect(useToastStore.getState().toasts.at(-1)).toMatchObject({
+        title: 'Import failed', type: 'error', message: 'Could not read the file.',
+      }));
+      expect(useTripStore.getState().tripId).toBe(tripBefore.tripId);
+      expect(useTripStore.getState().tripName).toBe(tripBefore.tripName);
+      expect(useTripStore.getState().isDirty).toBe(true);
+      expect(useSaveSlotStore.getState().slots).toEqual(slotsBefore);
+    });
+
+    it.each(['single-sheet', 'three-sheet'] as const)('applies a valid real %s workbook through the import flow', async (layout) => {
+      const actual = await vi.importActual<typeof import('@/lib/xlsx/importWorkbook')>('@/lib/xlsx/importWorkbook');
+      vi.mocked(importWorkbook).mockImplementation((file) => actual.importWorkbook(file));
+      renderPanel();
+      pickFile(`${layout}.xlsx`, await workbookFile(layout));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Import trip from file?' })).getByRole('button', { name: 'Import' }));
+      await waitFor(() => expect(useTripStore.getState().tripName).toBe('Identity fixture'));
+      expect(useTripStore.getState().couples.map((group) => group.name)).toEqual(['Group A', 'Group B']);
+      expect(useTripStore.getState().costs[0]?.assignedCoupleIds).toEqual([useTripStore.getState().couples[0]?.id]);
+      expect(useTripStore.getState().isDirty).toBe(false);
+    });
 
     it('opens the file picker straight from the footer Import button', async () => {
       const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
