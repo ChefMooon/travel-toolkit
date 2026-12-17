@@ -1,25 +1,25 @@
 ---
 name: trip-split-cent-allocation
 type: orc-plan
-status: APPROVED
+status: COMPLETED
 source_brainstorm: none
 planner: gpt-6.1-terra
-implementer: none
-dispatch: none
+implementer: codex gpt-6.1-terra medium
+dispatch: ctx_0d83a7d0b948
 created: 2026-12-15
-phases: 0/1
+phases: 1/1
 size: M
 files: 5
 plan_time: n/a
 plan_usage: n/a
-review: none
-reviewer: n/a
-review_rounds: 0
-findings: 0
-fixed: 0
+review: fixed
+reviewer: antigravity/gemini-4-hydrogen
+review_rounds: 2
+findings: 1
+fixed: 1
 dropped: 0
-fix_cats: {}
-fix_roots: {}
+fix_cats: {bug: 1}
+fix_roots: {edge-case: 1}
 ---
 
 # Plan: trip-split-cent-allocation
@@ -58,5 +58,18 @@ Run `npm run typecheck`, `npm test -- --run`, and `npm run build`. Confirm all p
 - Owner approved the plan for commit.
 - Requested planner `gpt-6.1-terra`. Effective model and effort were not independently available.
 - Planning time and usage `n/a`.
+
+### 2. Implementer started (2026-12-16)
+
+- Plan rechecked against code (calculations.ts splitCost, ARCHITECTURE Rounding, test-plan-calculation.md, CHANGELOG, component dirs): no conflict.
+- Implementer: codex gpt-6.1-terra medium, dispatch ctx_0d83a7d0b948. Reviewer: antigravity gemini-4-hydrogen (read-only). Pre-start usage: codex session 75%, weekly 80%.
+
+### 3. Implemented, reviewed, fixed, committed (2026-12-16)
+
+- Implementer report (ctx_0d83a7d0b948): done; P1 via luna_phase_1; focused 291 tests, costBreakdown 11, typecheck, full suite 1800, build pass. cost: stage=implement harness=codex model=gpt-6.1-terra/medium time=~12m usage=codex session 75%->77%.
+- Review round 1 (antigravity gemini-4-hydrogen, ctx_fcfe83d884a8): fixes-needed, F1 minor (negative totals entered the cent fallback). Fixed by the same Codex session (ctx_0b195324c9aa).
+- Re-review (fresh hydrogen, ctx_ffc3d75197f9, read-only): clean.
+- Coordinator reran after fix: full suite 1801 passed, build pass, git diff --check clean; no docs/images churn.
+- Commit 92ba179 on dev (not pushed).
 
 <!-- run-log-end -->
