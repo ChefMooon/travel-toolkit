@@ -40,7 +40,7 @@ describe('analytics helpers', () => {
   it('does not initialize analytics outside production', async () => {
     vi.stubEnv('PROD', false);
 
-    await expect(initializeAnalytics()).resolves.toBe(false);
+    await expect(initializeAnalytics(() => true)).resolves.toBe(false);
     expect(document.getElementById('travel-toolkit-ga-script')).toBeNull();
     expect(window.__travelToolkitGaInitialized).toBeUndefined();
   });
@@ -59,7 +59,7 @@ describe('analytics helpers', () => {
     });
 
     const analytics = await import('@/lib/analytics');
-    await expect(analytics.initializeAnalytics()).resolves.toBe(true);
+    await expect(analytics.initializeAnalytics(() => true)).resolves.toBe(true);
 
     const layer = window.dataLayer ?? [];
     expect(layer.length).toBeGreaterThanOrEqual(2);
@@ -104,5 +104,133 @@ describe('analytics helpers', () => {
     trackPageView('/trip');
 
     expect(gtagSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('analytics consent-guarded initialization', () => {
+  type Pending = HTMLScriptElement[];
+
+  // Appends scripts without loading anything; tests settle them by hand.
+  function mockScriptRequests(): { scripts: Pending; restore: () => void } {
+    const scripts: Pending = [];
+    const spy = vi.spyOn(document.head, 'appendChild').mockImplementation((node) => {
+      scripts.push(node as HTMLScriptElement);
+      return Element.prototype.appendChild.call(document.head, node);
+    });
+    return { scripts, restore: () => spy.mockRestore() };
+  }
+
+  async function loadModule() {
+    vi.resetModules();
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_GA_MEASUREMENT_ID', 'G-TEST1234');
+    window.dataLayer = [];
+    return import('@/lib/analytics');
+  }
+
+  const queued = () => (window.dataLayer ?? []).map((entry) => (entry as ArrayLike<unknown>)[0]);
+
+  beforeEach(() => {
+    document.head.querySelector('#travel-toolkit-ga-script')?.remove();
+    delete window.gtag;
+    delete window.__travelToolkitGaInitialized;
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete window.dataLayer;
+  });
+
+  it('refuses to request the script or queue commands without consent', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+
+    await expect(analytics.initializeAnalytics(() => false)).resolves.toBe(false);
+    await expect(analytics.initializeAnalytics(undefined as never)).resolves.toBe(false);
+
+    expect(scripts).toHaveLength(0);
+    expect(window.dataLayer).toHaveLength(0);
+    restore();
+  });
+
+  it('queues nothing when consent is withdrawn while the script is loading', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+    let granted = true;
+
+    const pending = analytics.initializeAnalytics(() => granted);
+    expect(scripts).toHaveLength(1);
+    granted = false;
+    scripts[0]!.onload?.(new Event('load'));
+
+    await expect(pending).resolves.toBe(false);
+    expect(window.dataLayer).toHaveLength(0);
+    expect(window.__travelToolkitGaInitialized).toBeUndefined();
+    restore();
+  });
+
+  it('initializes once for concurrent callers sharing one script request', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+
+    const first = analytics.initializeAnalytics(() => true);
+    const second = analytics.initializeAnalytics(() => true);
+    expect(scripts).toHaveLength(1);
+    scripts[0]!.onload?.(new Event('load'));
+
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    expect(queued().filter((name) => name === 'js')).toHaveLength(1);
+    expect(queued().filter((name) => name === 'config')).toHaveLength(1);
+    restore();
+  });
+
+  it('initializes after reaccepting during an in-flight load when an earlier caller was withdrawn', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+    let granted = true;
+
+    const stale = analytics.initializeAnalytics(() => granted);
+    granted = false;
+    granted = true;
+    const fresh = analytics.initializeAnalytics(() => granted);
+    expect(scripts).toHaveLength(1);
+    scripts[0]!.onload?.(new Event('load'));
+
+    await expect(Promise.all([stale, fresh])).resolves.toEqual([true, true]);
+    expect(queued().filter((name) => name === 'config')).toHaveLength(1);
+    restore();
+  });
+
+  it('removes a failed script and retries with a fresh request', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+
+    const failed = analytics.initializeAnalytics(() => true);
+    scripts[0]!.onerror?.(new Event('error'));
+    await expect(failed).rejects.toThrow('Failed to load Google Analytics script');
+    expect(document.getElementById('travel-toolkit-ga-script')).toBeNull();
+    expect(window.dataLayer).toHaveLength(0);
+
+    const retry = analytics.initializeAnalytics(() => true);
+    expect(scripts).toHaveLength(2);
+    scripts[1]!.onload?.(new Event('load'));
+    await expect(retry).resolves.toBe(true);
+    expect(queued().filter((name) => name === 'config')).toHaveLength(1);
+    restore();
+  });
+
+  it('reuses a loaded script without a second request', async () => {
+    const analytics = await loadModule();
+    const { scripts, restore } = mockScriptRequests();
+
+    const first = analytics.initializeAnalytics(() => true);
+    scripts[0]!.onload?.(new Event('load'));
+    await first;
+    await analytics.loadAnalyticsScript();
+    await expect(analytics.initializeAnalytics(() => true)).resolves.toBe(true);
+
+    expect(scripts).toHaveLength(1);
+    expect(queued().filter((name) => name === 'config')).toHaveLength(1);
+    restore();
   });
 });

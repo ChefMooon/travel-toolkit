@@ -582,6 +582,34 @@ describe('Root analytics consent bridge', () => {
     expect(trackPageViewMock).not.toHaveBeenCalled();
   });
 
+  it('passes a live consent reader and sends no page view after withdrawal during a delayed load', async () => {
+    let finishLoad: (initialized: boolean) => void = () => {};
+    initializeAnalyticsMock.mockImplementation(
+      (isConsentGranted: () => boolean) =>
+        new Promise<boolean>((resolve) => {
+          finishLoad = (initialized) => resolve(initialized && isConsentGranted());
+        }),
+    );
+    useConsentStore.getState().acceptAll();
+    render(<RootLayout />);
+
+    await waitFor(() => expect(initializeAnalyticsMock).toHaveBeenCalledTimes(1));
+    const isConsentGranted = initializeAnalyticsMock.mock.calls[0][0];
+    expect(isConsentGranted()).toBe(true);
+
+    act(() => useConsentStore.getState().rejectAll());
+    expect(isConsentGranted()).toBe(false);
+    await act(async () => finishLoad(true));
+
+    expect(trackPageViewMock).not.toHaveBeenCalled();
+
+    // Reaccepting starts a fresh initialization whose result is honored.
+    act(() => useConsentStore.getState().acceptAll());
+    await waitFor(() => expect(initializeAnalyticsMock).toHaveBeenCalledTimes(2));
+    await act(async () => finishLoad(true));
+    await waitFor(() => expect(trackPageViewMock).toHaveBeenCalledTimes(1));
+  });
+
   it('does not send page views when accepted consent is outside production', async () => {
     vi.stubEnv('PROD', false);
     initializeAnalyticsMock.mockResolvedValue(false);

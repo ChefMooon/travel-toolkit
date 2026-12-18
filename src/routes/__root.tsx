@@ -100,6 +100,11 @@ function useFooterVisibility() {
   return shouldShowFooter(pathname, viewportWidth);
 }
 
+function isAnalyticsConsentGranted(): boolean {
+  const { consentChoice, analyticsConsent } = useConsentStore.getState();
+  return consentChoice === 'accepted' && analyticsConsent;
+}
+
 function AnalyticsBridge() {
   const { t } = useTranslation();
   const language = useSettingsStore((s) => s.language);
@@ -121,7 +126,7 @@ function AnalyticsBridge() {
 
     let cancelled = false;
 
-    void initializeAnalytics()
+    void initializeAnalytics(isAnalyticsConsentGranted)
       .then((initialized) => {
         if (cancelled || !initialized) {
           return;

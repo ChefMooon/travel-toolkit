@@ -19,28 +19,53 @@ export function isAnalyticsEnabled(): boolean {
   return import.meta.env.PROD && isAnalyticsConfigured();
 }
 
+let scriptPromise: Promise<void> | null = null;
+
 export async function loadAnalyticsScript(measurementId = MEASUREMENT_ID): Promise<void> {
   if (!measurementId) {
     return;
   }
 
-  if (document.getElementById(GA_SCRIPT_ID)) {
+  const existing = document.getElementById(GA_SCRIPT_ID);
+  if (scriptPromise && existing) {
+    return scriptPromise;
+  }
+  if (existing?.dataset.loaded === 'true') {
     return;
   }
 
-  await new Promise<void>((resolve, reject) => {
+  const promise = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.id = GA_SCRIPT_ID;
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Google Analytics script'));
+    script.onload = () => {
+      script.dataset.loaded = 'true';
+      resolve();
+    };
+    script.onerror = () => {
+      // Drop the failed node and promise so a later call can retry.
+      script.remove();
+      if (scriptPromise === promise) {
+        scriptPromise = null;
+      }
+      reject(new Error('Failed to load Google Analytics script'));
+    };
+    existing?.remove();
     document.head.appendChild(script);
   });
+  scriptPromise = promise;
+  return promise;
 }
 
-export async function initializeAnalytics(): Promise<boolean> {
-  if (!isAnalyticsEnabled()) {
+/**
+ * Loads gtag.js and configures it only while `isConsentGranted` still returns true.
+ * The callback is read at call time, before requesting the script and again after the
+ * awaited load. A script request that has already started cannot be unsent, so the
+ * post-load check only prevents js/config calls from being queued after withdrawal.
+ */
+export async function initializeAnalytics(isConsentGranted: () => boolean): Promise<boolean> {
+  if (!isAnalyticsEnabled() || typeof isConsentGranted !== 'function' || !isConsentGranted()) {
     return false;
   }
 
@@ -49,6 +74,15 @@ export async function initializeAnalytics(): Promise<boolean> {
   }
 
   await loadAnalyticsScript();
+
+  // Consent may have been withdrawn while the script loaded, or another caller may have
+  // finished configuring; both checks run synchronously with the configuration below.
+  if (!isConsentGranted()) {
+    return false;
+  }
+  if (window.__travelToolkitGaInitialized) {
+    return true;
+  }
 
   window.dataLayer = window.dataLayer ?? [];
   const gtag: GtagCommand = function gtag() {
