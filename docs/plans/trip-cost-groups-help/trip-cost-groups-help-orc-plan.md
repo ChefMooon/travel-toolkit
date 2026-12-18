@@ -115,4 +115,20 @@ cost: stage=review harness=antigravity model=gemini-4-hydrogen/high time=n/a usa
 
 Fix round 1 (F1-F4) done by the implementer (dispatch ctx_9a551ff62591). Coordinator checks: focused tests, typecheck, i18n:check, full suite (162 files, 1856 tests), build, git diff --check all pass. Browser verifier (sonnet, Edge, 320x480 and 1280x800, light and dark): pass; one pre-existing long-unbroken-name clip in .s-head (not touched by the diff). README screenshot capture changed only home page PNGs (no cost cards), restored. P1 committed as e2eda8c. P2 not started.
 
+### Implementer started - P2 only (2026-12-18)
+
+Requested claude/sonnet/medium, dispatch ctx_18f1528e2435. Scope P2 only. Pre-start usage: claude session 21%, weekly 92%.
+
+### Implementer report - P2 (2026-12-18)
+
+STATUS done, DELEGATION direct (sonnet/medium, ctx_18f1528e2435). TripCostHelp FAQ below App, 13 keys x 5 catalogs, CSS, DESIGN.md 13.6, CHANGELOG Unreleased Added.
+
+### Review round 1 - P2 (2026-12-18)
+
+Reviewer antigravity/gemini-4-hydrogen high (ctx_d84a0b751465), fixes-needed. F1 major test: no all-mobile-tab reachability test. F2 minor css: duplicate padding in .trip-cost-help-body. F3 minor test: no toggle type/keyboard assertions. All fixed by the implementer (ctx_a090657ec303): new TripCostHelp.tabs.test.tsx (fail-first proven), padding dropped, type/focus assertions (jsdom cannot prove Enter/Space; browser verifier did).
+
+### P2 verification and commit (2026-12-18)
+
+Coordinator: typecheck, i18n:check, full suite (164 files, 1864 tests), build, git diff --check pass. Browser verifier (sonnet, Edge, 320x480 and 1280x800, light and dark): pass, no defects. Screenshot capture changed only home PNGs; restored. P2 committed as 03d0244.
+
 <!-- run-log-end -->
