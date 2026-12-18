@@ -1,23 +1,23 @@
 ---
 name: trip-sorting
 type: orc-plan
-status: APPROVED
+status: COMPLETED
 source_brainstorm: none
 planner: claude-sonnet-5-5/medium
-implementer: none
-dispatch: none
+implementer: claude sonnet/medium
+dispatch: ctx_68049b3e0d8c
 created: 2026-12-10
-phases: 0/5
+phases: 5/5
 size: M
 files: 19
 plan_time: pending
 plan_usage: pending
-review: none
-reviewer: n/a
-review_rounds: 0
-findings: 0
+review: clean
+reviewer: antigravity/gemini-4-hydrogen
+review_rounds: 5
+findings: 1
 fixed: 0
-dropped: 0
+dropped: 1
 fix_cats: {}
 fix_roots: {}
 ---
@@ -549,4 +549,8 @@ None.
 - Export popover order, slot count, README screenshots (the home page does not change), `package.json` version, release notes.
 
 ## Run log
+### 1. Implementer started (2026-12-18)
+claude sonnet/medium, dispatch ctx_68049b3e0d8c, one phase per message; reviewer antigravity gemini-4-hydrogen. Note: STRATEGY.md line 24 defers trip sorting; plan approved by owner 2026-12-10, Captain Holt dispatched.
+### 2. P1-P5 built, reviewed per phase, committed (2026-12-18)
+Commits 0cb2a2b, b572b58, d6354bb, 037adc7, 65eec16. One review finding (P4 focus loss on reorder) dropped: not reproduced in real Edge (rename and save-triggered reorder both keep focus). Orc-phase-verifier browser check clean at 320x480 and 1280x800, light and dark. Full suite 166 files / 1889 tests, typecheck, i18n:check, build, git diff --check all pass.
 <!-- run-log-end -->
