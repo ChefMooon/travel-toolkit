@@ -1,5 +1,25 @@
-import type { ClimateSummary, DailyClimate, GeoLocation } from './forecastTypes';
+import type { ClimateSummary, DailyClimate, DailyClimateMetrics, GeoLocation } from './forecastTypes';
 import { activeLocale } from '@/i18n/format';
+import { isValidDateOnly } from '@/lib/dateOnly';
+
+export const FORECAST_DAILY_PAGE_SIZE = 31;
+
+const BASELINE_START_DATE = '2000-01-01';
+const BASELINE_END_DATE = '2020-12-31';
+const DAY_MS = 86_400_000;
+
+const NON_LEAP_MONTH_DAYS: readonly string[] = (() => {
+  const monthLengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const monthDays: string[] = [];
+  for (let month = 1; month <= 12; month += 1) {
+    const mm = String(month).padStart(2, '0');
+    const maxDay = monthLengths[month - 1]!;
+    for (let day = 1; day <= maxDay; day += 1) {
+      monthDays.push(`${mm}-${String(day).padStart(2, '0')}`);
+    }
+  }
+  return monthDays;
+})();
 
 type GeocodingApiResult = {
   id: number;
@@ -43,17 +63,158 @@ function avg(values: number[]): number {
   return Math.round((total / values.length) * 10) / 10;
 }
 
-function isMonthDayWithinRange(monthDay: string, rangeStart: string, rangeEnd: string): boolean {
-  if (rangeStart <= rangeEnd) {
-    return monthDay >= rangeStart && monthDay <= rangeEnd;
+function weightedAvg(entries: Array<{ value: number; weight: number }>): number {
+  let total = 0;
+  let totalWeight = 0;
+  for (const { value, weight } of entries) {
+    if (weight <= 0) continue;
+    total += value * weight;
+    totalWeight += weight;
   }
-
-  return monthDay >= rangeStart || monthDay <= rangeEnd;
+  if (totalWeight === 0) {
+    return 0;
+  }
+  return Math.round((total / totalWeight) * 10) / 10;
 }
 
-function sortMonthDayWithinRange(a: string, b: string, rangeStart: string): number {
-  const normalize = (md: string) => (md >= rangeStart ? `0-${md}` : `1-${md}`);
-  return normalize(a).localeCompare(normalize(b));
+function isoToUtcMs(iso: string): number {
+  const [year = 0, month = 1, day = 1] = iso.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getTime();
+}
+
+function utcMsToIso(ms: number): string {
+  const date = new Date(ms);
+  const year = String(date.getUTCFullYear()).padStart(4, '0');
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function leapYearsUpTo(year: number): number {
+  if (year <= 0) return 0;
+  return Math.floor(year / 4) - Math.floor(year / 100) + Math.floor(year / 400);
+}
+
+function countLeapYearsInclusive(startYear: number, endYear: number): number {
+  if (endYear < startYear) return 0;
+  return leapYearsUpTo(endYear) - leapYearsUpTo(startYear - 1);
+}
+
+export function countCalendarDaysInclusive(dateFrom: string, dateTo: string): number {
+  if (!isValidDateOnly(dateFrom) || !isValidDateOnly(dateTo)) return 0;
+  const startMs = isoToUtcMs(dateFrom);
+  const endMs = isoToUtcMs(dateTo);
+  if (endMs < startMs) return 0;
+  return Math.round((endMs - startMs) / DAY_MS) + 1;
+}
+
+function countMonthDayFrequencies(dateFrom: string, dateTo: string): Map<string, number> {
+  const frequencies = new Map<string, number>();
+  if (!isValidDateOnly(dateFrom) || !isValidDateOnly(dateTo)) return frequencies;
+
+  const startMs = isoToUtcMs(dateFrom);
+  const endMs = isoToUtcMs(dateTo);
+  if (endMs < startMs) return frequencies;
+
+  const add = (monthDay: string, count: number) => {
+    if (count <= 0) return;
+    frequencies.set(monthDay, (frequencies.get(monthDay) ?? 0) + count);
+  };
+
+  const startYear = Number(dateFrom.slice(0, 4));
+  const endYear = Number(dateTo.slice(0, 4));
+
+  if (startYear === endYear) {
+    for (let ms = startMs; ms <= endMs; ms += DAY_MS) {
+      add(utcMsToIso(ms).slice(5), 1);
+    }
+    return frequencies;
+  }
+
+  const endOfStartYearMs = isoToUtcMs(`${String(startYear).padStart(4, '0')}-12-31`);
+  for (let ms = startMs; ms <= endOfStartYearMs; ms += DAY_MS) {
+    add(utcMsToIso(ms).slice(5), 1);
+  }
+
+  const fullYears = endYear - startYear - 1;
+  if (fullYears > 0) {
+    for (const monthDay of NON_LEAP_MONTH_DAYS) {
+      add(monthDay, fullYears);
+    }
+    const leapDays = countLeapYearsInclusive(startYear + 1, endYear - 1);
+    if (leapDays > 0) {
+      add('02-29', leapDays);
+    }
+  }
+
+  const startOfEndYearMs = isoToUtcMs(`${String(endYear).padStart(4, '0')}-01-01`);
+  for (let ms = startOfEndYearMs; ms <= endMs; ms += DAY_MS) {
+    add(utcMsToIso(ms).slice(5), 1);
+  }
+
+  return frequencies;
+}
+
+function buildDayPageFromBaseline(
+  dateFrom: string,
+  totalDays: number,
+  baselineByMonthDay: Record<string, DailyClimateMetrics>,
+  pageIndex: number,
+  pageSize: number,
+): DailyClimate[] {
+  if (totalDays <= 0 || pageIndex < 0 || pageSize <= 0 || !isValidDateOnly(dateFrom)) {
+    return [];
+  }
+  const startOffset = pageIndex * pageSize;
+  if (startOffset >= totalDays) {
+    return [];
+  }
+
+  const startMs = isoToUtcMs(dateFrom) + startOffset * DAY_MS;
+  const count = Math.min(pageSize, totalDays - startOffset);
+  const page: DailyClimate[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const iso = utcMsToIso(startMs + i * DAY_MS);
+    const metrics = baselineByMonthDay[iso.slice(5)];
+    if (!metrics) continue;
+    page.push({ date: iso, ...metrics });
+  }
+
+  return page;
+}
+
+export function getClimateTotalDays(summary: ClimateSummary): number {
+  return summary.totalDays ?? summary.days.length;
+}
+
+export function getClimateDayPage(
+  summary: ClimateSummary,
+  pageIndex: number,
+  pageSize = FORECAST_DAILY_PAGE_SIZE,
+): DailyClimate[] {
+  if (pageIndex < 0 || pageSize <= 0) {
+    return [];
+  }
+
+  const totalDays = getClimateTotalDays(summary);
+  const startOffset = pageIndex * pageSize;
+  if (totalDays <= 0 || startOffset >= totalDays) {
+    return [];
+  }
+
+  if (!summary.baselineByMonthDay) {
+    return summary.days.slice(startOffset, startOffset + pageSize);
+  }
+
+  if (pageIndex === 0 && pageSize === FORECAST_DAILY_PAGE_SIZE && summary.days.length > 0 && summary.days.length <= pageSize) {
+    return summary.days;
+  }
+
+  return buildDayPageFromBaseline(summary.dateFrom, totalDays, summary.baselineByMonthDay, pageIndex, pageSize);
 }
 
 export async function fetchGeocodingResults(
@@ -101,15 +262,6 @@ export async function fetchClimateData(
   dateTo: string,
   signal?: AbortSignal,
 ): Promise<ClimateSummary> {
-  const BASELINE_START_YEAR = 2000;
-  const BASELINE_END_YEAR = 2020;
-
-  const fromMD = dateFrom.slice(5);
-  const toMD = dateTo.slice(5);
-
-  const apiStart = `${BASELINE_START_YEAR}-${fromMD}`;
-  const apiEnd = `${BASELINE_END_YEAR}-${toMD}`;
-
   const variables = [
     'temperature_2m_mean',
     'temperature_2m_max',
@@ -126,8 +278,8 @@ export async function fetchClimateData(
     'https://climate-api.open-meteo.com/v1/climate',
     `?latitude=${location.lat}`,
     `&longitude=${location.lng}`,
-    `&start_date=${apiStart}`,
-    `&end_date=${apiEnd}`,
+    `&start_date=${BASELINE_START_DATE}`,
+    `&end_date=${BASELINE_END_DATE}`,
     '&models=EC_Earth3P_HR',
     `&daily=${variables}`,
   ].join('');
@@ -200,46 +352,54 @@ export async function fetchClimateData(
     pushIfNumber(entry.wind, daily.windspeed_10m_max[index]);
   });
 
-  const days: DailyClimate[] = Object.entries(grouped)
-    .filter(([monthDay]) => isMonthDayWithinRange(monthDay, fromMD, toMD))
-    .sort(([a], [b]) => sortMonthDayWithinRange(a, b, fromMD))
-    .map(([monthDay, entry]) => {
-      const precipitationMm = avg(entry.precip);
-      const snowfallCm = avg(entry.snow);
+  const baselineByMonthDay: Record<string, DailyClimateMetrics> = {};
+  for (const [monthDay, entry] of Object.entries(grouped)) {
+    const precipitationMm = avg(entry.precip);
+    const snowfallCm = avg(entry.snow);
+    baselineByMonthDay[monthDay] = {
+      tempMeanC: avg(entry.means),
+      tempMaxC: avg(entry.maxes),
+      tempMinC: avg(entry.mins),
+      precipitationMm,
+      rainMm: avg(entry.rain),
+      snowfallCm,
+      precipitationDisplay: precipitationMm === 0 && snowfallCm > 0 ? 'snow' : 'rain',
+      sunshineDurationHrs: avg(entry.sunshine),
+      daylightDurationHrs: avg(entry.daylight),
+      windspeedMaxKmh: avg(entry.wind),
+    };
+  }
 
-      return {
-        date: monthDay,
-        tempMeanC: avg(entry.means),
-        tempMaxC: avg(entry.maxes),
-        tempMinC: avg(entry.mins),
-        precipitationMm,
-        rainMm: avg(entry.rain),
-        snowfallCm,
-        precipitationDisplay: precipitationMm === 0 && snowfallCm > 0 ? 'snow' : 'rain',
-        sunshineDurationHrs: avg(entry.sunshine),
-        daylightDurationHrs: avg(entry.daylight),
-        windspeedMaxKmh: avg(entry.wind),
-      };
-    });
+  const totalDays = countCalendarDaysInclusive(dateFrom, dateTo);
+  const frequencies = countMonthDayFrequencies(dateFrom, dateTo);
+  const weightedDays: Array<{ metrics: DailyClimateMetrics; weight: number }> = [];
+  for (const [monthDay, weight] of frequencies) {
+    const metrics = baselineByMonthDay[monthDay];
+    if (!metrics) continue;
+    weightedDays.push({ metrics, weight });
+  }
 
-  const avgPrecipitationMm = avg(days.map((day) => day.precipitationMm));
-  const avgSnowfallCm = avg(days.map((day) => day.snowfallCm));
+  const days = buildDayPageFromBaseline(dateFrom, totalDays, baselineByMonthDay, 0, FORECAST_DAILY_PAGE_SIZE);
+  const avgPrecipitationMm = weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.precipitationMm, weight })));
+  const avgSnowfallCm = weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.snowfallCm, weight })));
 
   return {
     location,
     dateFrom,
     dateTo,
-    avgHighC: avg(days.map((day) => day.tempMaxC)),
-    avgLowC: avg(days.map((day) => day.tempMinC)),
-    avgMeanC: avg(days.map((day) => day.tempMeanC)),
+    avgHighC: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.tempMaxC, weight }))),
+    avgLowC: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.tempMinC, weight }))),
+    avgMeanC: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.tempMeanC, weight }))),
     avgPrecipitationMm,
-    avgRainMm: avg(days.map((day) => day.rainMm)),
+    avgRainMm: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.rainMm, weight }))),
     avgSnowfallCm,
     precipitationDisplay: avgPrecipitationMm === 0 && avgSnowfallCm > 0 ? 'snow' : 'rain',
-    avgSunshineDurationHrs: avg(days.map((day) => day.sunshineDurationHrs)),
-    avgDaylightDurationHrs: avg(days.map((day) => day.daylightDurationHrs)),
-    avgWindspeedMaxKmh: avg(days.map((day) => day.windspeedMaxKmh)),
+    avgSunshineDurationHrs: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.sunshineDurationHrs, weight }))),
+    avgDaylightDurationHrs: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.daylightDurationHrs, weight }))),
+    avgWindspeedMaxKmh: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.windspeedMaxKmh, weight }))),
     days,
+    totalDays,
+    baselineByMonthDay,
   };
 }
 

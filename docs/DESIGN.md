@@ -482,6 +482,11 @@ Requirements:
 - Provide clear loading, empty, success, and error states where data is fetched or searched
 - Avoid introducing page-specific colors or alternative component chrome unless the design spec is updated in the same change set
 
+Destination Forecast daily breakdown:
+- Daily climate rows and single-day tabs represent actual requested UTC calendar dates (`YYYY-MM-DD` keys), so non-leap ranges never include February 29 and repeated month/day dates expand independently.
+- Daily dates format in the active locale as short month and day within a single calendar year, and include the year when the selected range crosses calendar years. Event cards keep their separate month/day formatter.
+- Ranges of 31 days or fewer render without pagination controls. Ranges over 31 days display a compact 31-day page bar (`.forecast-pagination`) at the top of the breakdown with 44px `.rule-btn` Previous/Next page buttons, the global `--focus` ring, and a centered localized `role="status"` day-range label (`--text-2`, `tabular-nums`) so controls do not shift or overflow at 320px or desktop. In Day view, Previous/Next day arrows step across page boundaries while keeping the horizontal chip strip bounded to the active page.
+
 ## 9. Accessibility Requirements
 
 Target baseline: WCAG 2.1 AA for color contrast, keyboard access, and focus visibility.
@@ -942,5 +947,6 @@ Definition of done for design-affecting changes:
 | 1.6 | Unreleased | Added the clearable text input rule (8.9.1): every free-text input shows an X clear button when it has a value. |
 | 1.7 | Unreleased | Merged `STYLE-GUIDE.md` into this document as Section 13 (Implementation Patterns) and renamed the document `DESIGN.md`. |
 | 1.8 | Unreleased | Edit-row text controls use a 16px minimum font size on narrow screens to avoid mobile focus zoom while keeping viewport zoom enabled. |
+| 1.9 | Unreleased | Documented Destination Forecast daily date formatting (years shown across calendar years) and the 31-day bounded pagination bar shown only for ranges longer than 31 days (8.12). |
 
 The New Trip confirmation rechecks a saved trip before resetting; if the saved data cannot be verified, it offers the save and explicit discard choices.

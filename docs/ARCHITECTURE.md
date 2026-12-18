@@ -178,7 +178,7 @@ Half-up rounding is used for per-group cost allocation. Any remainder introduced
 |---|---|---|
 | Currency converter | Frankfurter v2 API | Live exchange rates; metadata and provider information are also fetched from the API |
 | Forecast geocoding | Open-Meteo geocoding API | Direct client fetch |
-| Forecast climate | Open-Meteo climate API | Direct client fetch using selected location and date range |
+| Forecast climate | Open-Meteo climate API | Direct client fetch of a fixed 2000-01-01..2020-12-31 baseline for the location; aggregates the selected date range client-side by month/day |
 | Forecast events | Local generated dataset | Refreshed through `scripts/sync-forecast-events.mjs` |
 
 ## Persistence and Storage

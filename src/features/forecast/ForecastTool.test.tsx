@@ -445,4 +445,223 @@ describe('ForecastTool', () => {
     expect(day).toHaveFocus();
     expect([table.tabIndex, day.tabIndex]).toEqual([-1, 0]);
   });
+
+  it('renders same-year leap dates without years and hides pagination for ranges up to 31 days', () => {
+    vi.setSystemTime(new Date(2028, 1, 20, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const makeDay = (date: string, mean: number) => ({
+      date,
+      tempMeanC: mean,
+      tempMaxC: mean + 4,
+      tempMinC: mean - 4,
+      precipitationMm: 1,
+      rainMm: 1,
+      snowfallCm: 0,
+      precipitationDisplay: 'rain' as const,
+      sunshineDurationHrs: 6,
+      daylightDurationHrs: 11,
+      windspeedMaxKmh: 15,
+    });
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: {
+        ...mockClimateSummary,
+        dateFrom: '2028-02-28',
+        dateTo: '2028-03-01',
+        totalDays: 3,
+        days: [makeDay('2028-02-28', 11), makeDay('2028-02-29', 12), makeDay('2028-03-01', 13)],
+      },
+    });
+    render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2028-02-28' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2028-03-01' } });
+
+    const table = screen.getByRole('table', { name: 'Daily climate breakdown' });
+    expect(within(table).getByText('Feb 28')).toBeInTheDocument();
+    expect(within(table).getByText('Feb 29')).toBeInTheDocument();
+    expect(within(table).getByText('Mar 1')).toBeInTheDocument();
+    expect(within(table).queryByText(/2028/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Daily breakdown pages' })).not.toBeInTheDocument();
+  });
+
+  it('shows years across calendar years and expands repeated month-day rows independently', () => {
+    vi.setSystemTime(new Date(2026, 0, 1, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const makeDay = (date: string, mean: number) => ({
+      date,
+      tempMeanC: mean,
+      tempMaxC: mean + 4,
+      tempMinC: mean - 4,
+      precipitationMm: 1,
+      rainMm: 1,
+      snowfallCm: 0,
+      precipitationDisplay: 'rain' as const,
+      sunshineDurationHrs: 6,
+      daylightDurationHrs: 11,
+      windspeedMaxKmh: 15,
+    });
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: {
+        ...mockClimateSummary,
+        dateFrom: '2026-01-01',
+        dateTo: '2027-01-01',
+        days: [makeDay('2026-01-01', 10), makeDay('2027-01-01', 10)],
+      },
+    });
+    render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2027-01-01' } });
+
+    const table = screen.getByRole('table', { name: 'Daily climate breakdown' });
+    const row2026 = within(table).getByRole('row', { name: /Jan 1, 2026/ });
+    const row2027 = within(table).getByRole('row', { name: /Jan 1, 2027/ });
+    expect(row2026).toHaveAttribute('aria-expanded', 'false');
+    expect(row2027).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(row2026);
+    expect(row2026).toHaveAttribute('aria-expanded', 'true');
+    expect(row2027).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(row2027);
+    expect(row2026).toHaveAttribute('aria-expanded', 'false');
+    expect(row2027).toHaveAttribute('aria-expanded', 'true');
+
+    // Switch to single-day view and confirm years appear in tab chips, heading, and tabpanel
+    fireEvent.click(screen.getByRole('radio', { name: 'Day view' }));
+    expect(screen.getByRole('tab', { name: 'Jan 1, 2026' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Jan 1, 2027' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel', { name: 'Forecast for Jan 1, 2026' })).toBeInTheDocument();
+  });
+
+  it('paginates ranges over 31 days in table and single-day views with localized controls', async () => {
+    vi.setSystemTime(new Date(2026, 0, 1, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const baselineByMonthDay: Record<string, Omit<ClimateSummary['days'][number], 'date'>> = {};
+    for (let ms = Date.UTC(2000, 0, 1); ms <= Date.UTC(2000, 11, 31); ms += 86_400_000) {
+      const md = new Date(ms).toISOString().slice(5, 10);
+      baselineByMonthDay[md] = {
+        tempMeanC: 15,
+        tempMaxC: 20,
+        tempMinC: 10,
+        precipitationMm: 1,
+        rainMm: 1,
+        snowfallCm: 0,
+        precipitationDisplay: 'rain',
+        sunshineDurationHrs: 6,
+        daylightDurationHrs: 11,
+        windspeedMaxKmh: 14,
+      };
+    }
+    const firstPageDays = Array.from({ length: 31 }, (_, i) => {
+      const iso = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      return { date: iso, ...baselineByMonthDay[iso.slice(5)]! };
+    });
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: {
+        ...mockClimateSummary,
+        dateFrom: '2026-01-01',
+        dateTo: '2027-01-31',
+        totalDays: 396,
+        baselineByMonthDay,
+        days: firstPageDays,
+      },
+    });
+    render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2027-01-31' } });
+
+    const nav = screen.getByRole('navigation', { name: 'Daily breakdown pages' });
+    expect(within(nav).getByText('Days 1–31 of 396')).toBeInTheDocument();
+    const prevBtn = within(nav).getByRole('button', { name: 'Previous page' });
+    const nextBtn = within(nav).getByRole('button', { name: 'Next page' });
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).toBeEnabled();
+
+    const table = screen.getByRole('table', { name: 'Daily climate breakdown' });
+    expect(table.querySelectorAll('.forecast-table-row')).toHaveLength(31);
+    expect(within(table).getByText('Jan 1, 2026')).toBeInTheDocument();
+    expect(within(table).getByText('Jan 31, 2026')).toBeInTheDocument();
+    expect(within(table).queryByText('Feb 1, 2026')).not.toBeInTheDocument();
+
+    fireEvent.click(nextBtn);
+    expect(within(nav).getByText('Days 32–62 of 396')).toBeInTheDocument();
+    expect(prevBtn).toBeEnabled();
+    expect(table.querySelectorAll('.forecast-table-row')).toHaveLength(31);
+    expect(within(table).getByText('Feb 1, 2026')).toBeInTheDocument();
+
+    // Switch to single-day view and confirm bounded 31-day chip strip and cross-page navigation
+    fireEvent.click(screen.getByRole('radio', { name: 'Day view' }));
+    expect(screen.getAllByRole('tab')).toHaveLength(31);
+    expect(screen.getByRole('tab', { name: 'Feb 1, 2026' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
+    expect(within(nav).getByText('Days 1–31 of 396')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Jan 31, 2026' })).toHaveAttribute('aria-selected', 'true');
+
+    vi.useRealTimers();
+    await act(async () => { await activateLanguage('fr-CA'); });
+    const frNav = screen.getByRole('navigation', { name: 'Pages du détail quotidien' });
+    expect(within(frNav).getByText('Jours 1–31 sur 396')).toBeInTheDocument();
+    expect(within(frNav).getByRole('button', { name: 'Page précédente' })).toBeDisabled();
+    expect(within(frNav).getByRole('button', { name: 'Page suivante' })).toBeEnabled();
+    await act(async () => { await activateLanguage('en'); });
+  });
+
+  it('keeps keyboard focus on an enabled pagination button when reaching the first or last page', () => {
+    vi.setSystemTime(new Date(2026, 0, 1, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const days = Array.from({ length: 40 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+      tempMeanC: 15,
+      tempMaxC: 20,
+      tempMinC: 10,
+      precipitationMm: 1,
+      rainMm: 1,
+      snowfallCm: 0,
+      precipitationDisplay: 'rain' as const,
+      sunshineDurationHrs: 6,
+      daylightDurationHrs: 11,
+      windspeedMaxKmh: 14,
+    }));
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: {
+        ...mockClimateSummary,
+        dateFrom: '2026-01-01',
+        dateTo: '2026-02-09',
+        totalDays: 40,
+        days,
+      },
+    });
+    render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-02-09' } });
+
+    const nav = screen.getByRole('navigation', { name: 'Daily breakdown pages' });
+    const prevBtn = within(nav).getByRole('button', { name: 'Previous page' });
+    const nextBtn = within(nav).getByRole('button', { name: 'Next page' });
+
+    nextBtn.focus();
+    expect(nextBtn).toHaveFocus();
+    fireEvent.click(nextBtn);
+    expect(within(nav).getByText('Days 32–40 of 40')).toBeInTheDocument();
+    expect(nextBtn).toBeDisabled();
+    expect(prevBtn).toBeEnabled();
+    expect(prevBtn).toHaveFocus();
+
+    fireEvent.click(prevBtn);
+    expect(within(nav).getByText('Days 1–31 of 40')).toBeInTheDocument();
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).toBeEnabled();
+    expect(nextBtn).toHaveFocus();
+  });
 });

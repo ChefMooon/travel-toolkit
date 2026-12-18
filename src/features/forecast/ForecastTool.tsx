@@ -21,14 +21,19 @@ import {
 } from 'lucide-react';
 import SegmentedControl from '@/components/SegmentedControl';
 import { nextActiveIndex } from '@/components/Popover';
-import { getLocalTimeAtDestination } from './forecastData';
+import {
+  FORECAST_DAILY_PAGE_SIZE,
+  getClimateDayPage,
+  getClimateTotalDays,
+  getLocalTimeAtDestination,
+} from './forecastData';
 import { getEventsForRange } from './forecastEvents';
-import type { DailyClimate, ForecastEvent, GeoLocation } from './forecastTypes';
+import type { ClimateSummary, DailyClimate, ForecastEvent, GeoLocation } from './forecastTypes';
 import { FORECAST_GEOCODE_MIN_QUERY_LENGTH, useClimateData, useGeocode } from './useForecast';
 import { useForecastStore } from '../../store/forecastStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { climateDisplay } from './climateUnits';
-import { formatDate, formatNumber } from '@/i18n/format';
+import { formatDate, formatDateOnly, formatNumber } from '@/i18n/format';
 import { useTranslation } from 'react-i18next';
 import ToolPage from '@/components/ToolPage';
 import ToolStatus from '@/components/ToolStatus';
@@ -62,6 +67,13 @@ function formatMonthDay(monthDay: string): string {
 
   const date = new Date(Date.UTC(2001, month - 1, day));
   return formatDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+function formatDailyDate(dateValue: string, includeYear: boolean): string {
+  const options: Intl.DateTimeFormatOptions = includeYear
+    ? { month: 'short', day: 'numeric', year: 'numeric' }
+    : { month: 'short', day: 'numeric' };
+  return formatDateOnly(dateValue, options) || formatMonthDay(dateValue);
 }
 
 function formatPopulation(population: number): string {
@@ -236,7 +248,7 @@ function DailyBreakdownToggle() {
   );
 }
 
-function DailyTableView({ days }: { days: DailyClimate[] }) {
+function DailyTableView({ days, showYear }: { days: DailyClimate[]; showYear: boolean }) {
   const { t } = useTranslation();
   const imperial = useSettingsStore((s) => s.measurementSystem === 'imperial');
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
@@ -268,8 +280,8 @@ function DailyTableView({ days }: { days: DailyClimate[] }) {
               aria-expanded={isExpanded}
             >
               <span className="forecast-table-cell" role="cell">
-                <CalendarDays size={14} strokeWidth={2} />
-                {formatMonthDay(day.date)}
+                <CalendarDays size={14} strokeWidth={2} aria-hidden="true" />
+                {formatDailyDate(day.date, showYear)}
               </span>
               <span className="forecast-table-cell" role="cell">
                 {formatClimateValue(climateDisplay(day.tempMaxC, '°C', imperial).value)} / {formatClimateValue(climateDisplay(day.tempMinC, '°C', imperial).value)} <span className="forecast-table-unit">{imperial ? '°F' : '°C'}</span>
@@ -310,29 +322,45 @@ function DailyTableView({ days }: { days: DailyClimate[] }) {
   );
 }
 
-function DailySingleDayView({ days }: { days: DailyClimate[] }) {
+function DailySingleDayView({
+  days,
+  showYear,
+  selectedIndex,
+  onSelectIndex,
+  canGoPrev,
+  canGoNext,
+  onPrevDay,
+  onNextDay,
+}: {
+  days: DailyClimate[];
+  showYear: boolean;
+  selectedIndex: number;
+  onSelectIndex: (index: number) => void;
+  canGoPrev: boolean;
+  canGoNext: boolean;
+  onPrevDay: () => void;
+  onNextDay: () => void;
+}) {
   const { t } = useTranslation();
   const imperial = useSettingsStore((s) => s.measurementSystem === 'imperial');
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const stripRef = useRef<HTMLDivElement>(null);
 
-  const selectedDay = days[selectedIndex];
+  const safeSelectedIndex = Math.min(selectedIndex, Math.max(0, days.length - 1));
+  const selectedDay = days[safeSelectedIndex];
 
   useEffect(() => {
     if (!stripRef.current) return;
-    const chip = stripRef.current.children[selectedIndex] as HTMLElement | undefined;
+    const chip = stripRef.current.children[safeSelectedIndex] as HTMLElement | undefined;
     if (chip) {
       const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       chip.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
     }
-  }, [selectedIndex]);
+  }, [safeSelectedIndex, days]);
 
   if (!selectedDay) return null;
 
-  const goToPrev = () => setSelectedIndex((i) => Math.max(0, i - 1));
-  const goToNext = () => setSelectedIndex((i) => Math.min(days.length - 1, i + 1));
-
   const precipMetric = getDailyPrimaryPrecipMetric(selectedDay);
+  const selectedLabel = formatDailyDate(selectedDay.date, showYear);
 
   return (
     <div className="forecast-single-day">
@@ -340,39 +368,39 @@ function DailySingleDayView({ days }: { days: DailyClimate[] }) {
         <button
           type="button"
           className="rule-btn forecast-day-strip-arrow"
-          onClick={goToPrev}
-          disabled={selectedIndex === 0}
+          onClick={onPrevDay}
+          disabled={!canGoPrev}
           aria-label={t('forecastPreviousDay')}
         >
-          <ChevronLeft size={18} strokeWidth={2} />
+          <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
         </button>
         <div className="forecast-day-strip" ref={stripRef} role="tablist" aria-label={t('forecastSelectDay')}>
           {days.map((day, index) => (
             <button
               key={day.date}
               type="button"
-              className={`rule-btn forecast-day-chip${index === selectedIndex ? ' is-active' : ''}`}
-              onClick={() => setSelectedIndex(index)}
+              className={`rule-btn forecast-day-chip${index === safeSelectedIndex ? ' is-active' : ''}`}
+              onClick={() => onSelectIndex(index)}
               role="tab"
-              aria-selected={index === selectedIndex}
+              aria-selected={index === safeSelectedIndex}
             >
-              {formatMonthDay(day.date)}
+              {formatDailyDate(day.date, showYear)}
             </button>
           ))}
         </div>
         <button
           type="button"
           className="rule-btn forecast-day-strip-arrow"
-          onClick={goToNext}
-          disabled={selectedIndex === days.length - 1}
+          onClick={onNextDay}
+          disabled={!canGoNext}
           aria-label={t('forecastNextDay')}
         >
-          <ChevronRight size={18} strokeWidth={2} />
+          <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="forecast-single-day-panel" role="tabpanel" aria-label={t('forecastForDate', { date: formatMonthDay(selectedDay.date) })}>
-        <h3 className="forecast-single-day-title">{formatMonthDay(selectedDay.date)}</h3>
+      <div className="forecast-single-day-panel" role="tabpanel" aria-label={t('forecastForDate', { date: selectedLabel })}>
+        <h3 className="forecast-single-day-title">{selectedLabel}</h3>
 
         <div className="forecast-single-day-primary">
           <article className="forecast-summary-metric">
@@ -428,6 +456,136 @@ function DailySingleDayView({ days }: { days: DailyClimate[] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function DailyBreakdownSection({
+  summary,
+  view,
+}: {
+  summary: ClimateSummary;
+  view: 'table' | 'single-day';
+}) {
+  const { t } = useTranslation();
+  const [pageIndex, setPageIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const prevPageBtnRef = useRef<HTMLButtonElement>(null);
+  const nextPageBtnRef = useRef<HTMLButtonElement>(null);
+  const pendingPageFocusRef = useRef<'prev' | 'next' | null>(null);
+
+  const showYear = summary.dateFrom.slice(0, 4) !== summary.dateTo.slice(0, 4);
+  const totalDays = getClimateTotalDays(summary);
+  const totalPages = Math.max(1, Math.ceil(totalDays / FORECAST_DAILY_PAGE_SIZE));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pageDays = useMemo(
+    () => getClimateDayPage(summary, safePageIndex, FORECAST_DAILY_PAGE_SIZE),
+    [summary, safePageIndex],
+  );
+  const safeSelectedIndex = Math.min(selectedIndex, Math.max(0, pageDays.length - 1));
+
+  useEffect(() => {
+    const target = pendingPageFocusRef.current;
+    if (!target) return;
+    pendingPageFocusRef.current = null;
+    if (target === 'next') {
+      nextPageBtnRef.current?.focus();
+    } else {
+      prevPageBtnRef.current?.focus();
+    }
+  }, [safePageIndex]);
+
+  const goToPage = (nextPage: number, nextSelectedIndex = 0) => {
+    const clampedPage = Math.max(0, Math.min(totalPages - 1, nextPage));
+    setPageIndex(clampedPage);
+    setSelectedIndex(nextSelectedIndex);
+  };
+
+  const handlePageButtonClick = (direction: 'prev' | 'next') => {
+    const nextPage = direction === 'prev' ? safePageIndex - 1 : safePageIndex + 1;
+    const clampedPage = Math.max(0, Math.min(totalPages - 1, nextPage));
+    if (direction === 'prev' && clampedPage === 0 && document.activeElement === prevPageBtnRef.current) {
+      pendingPageFocusRef.current = 'next';
+    } else if (direction === 'next' && clampedPage >= totalPages - 1 && document.activeElement === nextPageBtnRef.current) {
+      pendingPageFocusRef.current = 'prev';
+    }
+    goToPage(clampedPage);
+  };
+
+  const canGoPrevDay = safePageIndex > 0 || safeSelectedIndex > 0;
+  const canGoNextDay = safePageIndex < totalPages - 1 || safeSelectedIndex < pageDays.length - 1;
+
+  const handlePrevDay = () => {
+    if (safeSelectedIndex > 0) {
+      setSelectedIndex(safeSelectedIndex - 1);
+      return;
+    }
+    if (safePageIndex > 0) {
+      const prevDays = getClimateDayPage(summary, safePageIndex - 1, FORECAST_DAILY_PAGE_SIZE);
+      goToPage(safePageIndex - 1, Math.max(0, prevDays.length - 1));
+    }
+  };
+
+  const handleNextDay = () => {
+    if (safeSelectedIndex < pageDays.length - 1) {
+      setSelectedIndex(safeSelectedIndex + 1);
+      return;
+    }
+    if (safePageIndex < totalPages - 1) {
+      goToPage(safePageIndex + 1, 0);
+    }
+  };
+
+  const rangeStart = safePageIndex * FORECAST_DAILY_PAGE_SIZE + 1;
+  const rangeEnd = Math.min(totalDays, (safePageIndex + 1) * FORECAST_DAILY_PAGE_SIZE);
+
+  return (
+    <>
+      {totalPages > 1 ? (
+        <nav className="forecast-pagination" aria-label={t('forecastDaysPagination')}>
+          <button
+            ref={prevPageBtnRef}
+            type="button"
+            className="rule-btn forecast-pagination-btn"
+            onClick={() => handlePageButtonClick('prev')}
+            disabled={safePageIndex === 0}
+            aria-label={t('forecastPreviousPage')}
+          >
+            <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <span className="forecast-pagination-status" role="status" aria-live="polite">
+            {t('forecastPageRange', {
+              start: formatNumber(rangeStart),
+              end: formatNumber(rangeEnd),
+              total: formatNumber(totalDays),
+            })}
+          </span>
+          <button
+            ref={nextPageBtnRef}
+            type="button"
+            className="rule-btn forecast-pagination-btn"
+            onClick={() => handlePageButtonClick('next')}
+            disabled={safePageIndex >= totalPages - 1}
+            aria-label={t('forecastNextPage')}
+          >
+            <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </nav>
+      ) : null}
+      {view === 'table' ? (
+        <DailyTableView days={pageDays} showYear={showYear} />
+      ) : (
+        <DailySingleDayView
+          days={pageDays}
+          showYear={showYear}
+          selectedIndex={safeSelectedIndex}
+          onSelectIndex={setSelectedIndex}
+          canGoPrev={canGoPrevDay}
+          canGoNext={canGoNextDay}
+          onPrevDay={handlePrevDay}
+          onNextDay={handleNextDay}
+        />
+      )}
+    </>
   );
 }
 
@@ -833,11 +991,11 @@ export default function ForecastTool() {
               <DailyBreakdownToggle />
             </div>
             <div className="card-body tool-results">
-              {dailyBreakdownView === 'table' ? (
-                <DailyTableView days={currentClimateData.days} />
-              ) : (
-                <DailySingleDayView days={currentClimateData.days} />
-              )}
+              <DailyBreakdownSection
+                key={`${currentClimateData.location.id}:${currentClimateData.dateFrom}:${currentClimateData.dateTo}`}
+                summary={currentClimateData}
+                view={dailyBreakdownView}
+              />
             </div>
           </div>
         </>

@@ -25,6 +25,8 @@ export interface DailyClimate {
   windspeedMaxKmh: number;
 }
 
+export type DailyClimateMetrics = Omit<DailyClimate, 'date'>;
+
 export interface ClimateSummary {
   location: GeoLocation;
   dateFrom: string;
@@ -40,6 +42,8 @@ export interface ClimateSummary {
   avgDaylightDurationHrs: number;
   avgWindspeedMaxKmh: number;
   days: DailyClimate[];
+  totalDays?: number;
+  baselineByMonthDay?: Record<string, DailyClimateMetrics>;
 }
 
 export interface ForecastEvent {
