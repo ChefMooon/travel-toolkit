@@ -6,6 +6,7 @@ export type StoreId =
   | 'currency'
   | 'forecast'
   | 'disclosure'
+  | 'slotSort'
   | 'consent';
 
 export const STORAGE_KEYS: Record<StoreId, string> = {
@@ -16,6 +17,7 @@ export const STORAGE_KEYS: Record<StoreId, string> = {
   currency: 'travel-toolkit-currency-data',
   forecast: 'travel-toolkit-forecast-data',
   disclosure: 'travel-toolkit-ui-state',
+  slotSort: 'travel-toolkit-slot-sort',
   consent: 'travel-toolkit-consent-data',
 };
 

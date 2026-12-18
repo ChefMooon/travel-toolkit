@@ -4,6 +4,7 @@ import { useCurrencyStore } from '@/store/currencyStore';
 import { useDisclosureStore } from '@/store/disclosureStore';
 import { useForecastStore } from '@/store/forecastStore';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
+import { useSlotSortStore } from '@/store/slotSortStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTimezoneStore } from '@/store/timezoneStore';
 import { useTripStore } from '@/store/tripStore';
@@ -13,8 +14,8 @@ describe('persisted store scopes', () => {
   it('registers the sync scope for every persisted store', () => {
     expect([
       useTripStore, useSaveSlotStore, useSettingsStore, useTimezoneStore,
-      useCurrencyStore, useForecastStore, useDisclosureStore, useConsentStore,
-    ]).toHaveLength(8);
+      useCurrencyStore, useForecastStore, useDisclosureStore, useConsentStore, useSlotSortStore,
+    ]).toHaveLength(9);
     expect(getStoreScopes()).toEqual({
       trip: 'sync',
       saveSlots: 'sync',
@@ -23,6 +24,7 @@ describe('persisted store scopes', () => {
       currency: 'device-local',
       forecast: 'device-local',
       disclosure: 'device-local',
+      slotSort: 'device-local',
       consent: 'device-local',
     });
   });
