@@ -21,10 +21,12 @@ import { resetCoordinatedStoreSession, writeCoordinatedStore } from '@/store/per
 import { getPersistDurabilitySnapshot } from '@/store/persist/durability';
 import { whenStoresHydrated } from '@/store/persist/hydration';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useSlotSortStore } from '@/store/slotSortStore';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
 import type { ExportableSnapshot } from '@/lib/xlsx/types';
 import type { TripSnapshot } from '@/store/types';
+import { editSaveSlot } from './saveActions';
 import { clearSlotDetailsCache } from './useSlotDetails';
 
 vi.mock('@/lib/xlsx/importWorkbook', async (importOriginal) => {
@@ -152,6 +154,7 @@ describe('SaveDataPanel', () => {
     useSettingsStore.getState().setExportIncludeDate(true);
     useSettingsStore.getState().setImportExchangeRateMode('hybrid');
     clearImportedTripGuard();
+    useSlotSortStore.setState({ sort: 'manual' });
     const reset = { slots: [null, null, null], labels: ['Slot 1', 'Slot 2', 'Slot 3'] };
     withoutPersistWrite(storageKey('saveSlots'), slotStateEnvelope(reset), () => useSaveSlotStore.setState(reset));
     useTripStore.getState().loadSnapshot(baseSnapshot);
@@ -1992,6 +1995,91 @@ describe('SaveDataPanel', () => {
 
       fireEvent.keyDown(screen.getByRole('button', { name: 'Close save data panel' }), { key: 'Escape' });
       expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('sorting', () => {
+    beforeEach(async () => {
+      await seedSlot(0, { ...savedSnapshot, tripStartDate: '2027-01-05' });
+      await seedSlot(1, { ...otherSnapshot, tripStartDate: '2027-03-10' });
+    });
+
+    const drawnOrder = () => Array.from(document.querySelectorAll('.slot-card'), (el) => el.getAttribute('data-slot-index'));
+    const pickSort = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+    it('starts in manual order', () => {
+      renderPanel();
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      expect(screen.getByRole('radio', { name: 'Manual' })).toBeChecked();
+      expect(screen.getByRole('radiogroup', { name: 'Sort' })).toBeInTheDocument();
+    });
+
+    it('sorts by name and restores manual order without writing slots', () => {
+      renderPanel();
+      const before = useSaveSlotStore.getState().slots;
+      pickSort('Name');
+      expect(drawnOrder()).toEqual(['1', '0', '2']);
+      pickSort('Date');
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      pickSort('Name');
+      pickSort('Manual');
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      expect(useSaveSlotStore.getState().slots).toBe(before);
+    });
+
+    it('keeps a manual swap while another sort is selected', async () => {
+      await editSaveSlot('swap', 0, 2);
+      renderPanel();
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      expect(useSaveSlotStore.getState().slots[2]?.tripId).toBe(savedSnapshot.tripId);
+      pickSort('Name');
+      expect(drawnOrder()).toEqual(['1', '2', '0']);
+      pickSort('Manual');
+      expect(useSaveSlotStore.getState().slots[2]?.tripId).toBe(savedSnapshot.tripId);
+      expect(useSaveSlotStore.getState().slots[0]).toBeNull();
+    });
+
+    it('remembers the sort after reopening', () => {
+      const first = renderPanel();
+      pickSort('Name');
+      first.unmount();
+      renderPanel();
+      expect(drawnOrder()).toEqual(['1', '0', '2']);
+    });
+
+    it('Move switches to manual order', async () => {
+      renderPanel();
+      pickSort('Name');
+      fireEvent.click(within(openMenu(0)).getByRole('menuitem', { name: 'Move…' }));
+      expect(screen.getByRole('radio', { name: 'Manual' })).toBeChecked();
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      await waitFor(() => expect(card(1).getByRole('button', { name: 'Swap here with Slot 2' })).toHaveFocus());
+    });
+
+    it('choosing a sort cancels a move', () => {
+      renderPanel();
+      fireEvent.click(within(openMenu(0)).getByRole('menuitem', { name: 'Move…' }));
+      pickSort('Name');
+      expect(screen.queryByRole('button', { name: /Swap here/ })).not.toBeInTheDocument();
+    });
+
+    it('follows a rename and keeps focus on the renamed trip', async () => {
+      renderPanel();
+      pickSort('Name');
+      fireEvent.click(card(1).getByRole('button', { name: 'Other trip' }));
+      const input = screen.getByRole('textbox', { name: 'Trip name' });
+      fireEvent.change(input, { target: { value: 'Zurich' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(card(1).getByRole('button', { name: 'Zurich' })).toBeInTheDocument());
+      expect(drawnOrder()).toEqual(['0', '1', '2']);
+      await waitFor(() => expect(card(1).getByRole('button', { name: 'Zurich' })).toHaveFocus());
+    });
+
+    it('acts on the right slot when sorted', async () => {
+      renderPanel();
+      pickSort('Name');
+      fireEvent.click(card(1).getByRole('button', { name: 'Load' }));
+      await waitFor(() => expect(useTripStore.getState().tripId).toBe(otherSnapshot.tripId));
     });
   });
 });

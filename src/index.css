@@ -5677,6 +5677,18 @@ table.ledger .ledger-inline-field > .numeric-input {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+/* Sort row: scrolls with the cards, so the fixed header and footer never grow. */
+.save-panel-sort {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-block: 2px;
+}
+.save-panel-sort .segmented {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
 .save-panel-footer {
   flex: none;
   display: flex;

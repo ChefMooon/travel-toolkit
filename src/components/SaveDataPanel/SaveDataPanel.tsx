@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, X, AlertTriangle } from 'lucide-react';
+import SegmentedControl from '@/components/SegmentedControl';
 import Modal, { ModalShell } from '@/components/Modal';
 import { useToastHost } from '@/components/ToastViewport';
 import { clearImportedTripGuard } from '@/store/importedTripGuard';
+import { activeLocale } from '@/i18n/format';
 import { useSaveSlotStore } from '@/store/saveSlotStore';
+import { useSlotSortStore, type SlotSort } from '@/store/slotSortStore';
 import type { SlotUndoHandle } from '@/store/slotUndo';
 import { useToastStore } from '@/store/toastStore';
 import { useTripStore } from '@/store/tripStore';
@@ -25,6 +28,7 @@ import { editSaveSlot, quickSaveActiveTrip, saveActiveTripToSlot, saveCopy, undo
 import SlotCard, { type SlotCardAction, type SlotCardOverlay } from './SlotCard';
 import SlotList from './SlotList';
 import SlotMenu from './SlotMenu';
+import { getSlotOrder } from './slotOrder';
 import { useImportTrip } from './useImportTrip';
 import { isPickSourceSlot, usePanelMode, type PickPurpose, type PickSource } from './usePanelMode';
 
@@ -99,6 +103,8 @@ function SaveDataPanelDialog({
   const slots = useSaveSlotStore((s) => s.slots);
   const labels = useSaveSlotStore((s) => s.labels ?? []);
   const loadFromSlot = useSaveSlotStore((s) => s.loadFromSlot);
+  const sort = useSlotSortStore((s) => s.sort);
+  const setSort = useSlotSortStore((s) => s.setSort);
 
   const tripName = useTripStore((s) => s.tripName);
   const tripId = useTripStore((s) => s.tripId);
@@ -145,6 +151,7 @@ function SaveDataPanelDialog({
   const exportPopoverId = useId();
   const menuId = useId();
   const editHintId = useId();
+  const sortLabelId = useId();
 
   // Rendered from the slots array, not MAX_SAVE_SLOTS, so capacity can change without UI edits.
   const displayLabels = useMemo(
@@ -202,11 +209,12 @@ function SaveDataPanelDialog({
   }, [closePopovers, dispatchMode]);
 
   const enterMove = useCallback((slotIndex: number) => {
+    setSort('manual');
     closePopovers();
     setDrawerSlot(null);
     dispatchMode({ type: 'move', slotIndex });
     setPendingFocus({ type: 'first-target' });
-  }, [closePopovers, dispatchMode]);
+  }, [closePopovers, dispatchMode, setSort]);
 
   const exitMode = useCallback(() => {
     if (mode.type === 'move') setPendingFocus({ type: 'menu', slotIndex: mode.slotIndex });
@@ -215,6 +223,15 @@ function SaveDataPanelDialog({
     }
     dispatchMode({ type: 'browse' });
   }, [dispatchMode, mode]);
+
+  const handleSortChange = useCallback(
+    (next: SlotSort) => {
+      setSort(next);
+      // A move only makes sense in stored order.
+      if (next !== 'manual' && mode.type === 'move') dispatchMode({ type: 'browse' });
+    },
+    [dispatchMode, mode.type, setSort]
+  );
 
   const cancelSaveContinuation = useCallback(() => {
     saveRetryGenerationRef.current += 1;
@@ -723,6 +740,7 @@ function SaveDataPanelDialog({
   })();
 
   const menuSlotData = menuSlot === null ? null : slots[menuSlot] ?? null;
+  const slotOrder = getSlotOrder(slots, sort, activeLocale());
 
   return (
     <>
@@ -774,8 +792,24 @@ function SaveDataPanelDialog({
           <span className="sr-only" id={editHintId}>{t('activateToRename')}</span>
 
           <div ref={listRef} className="save-panel-list" data-mode={mode.type}>
+            <div className="save-panel-sort">
+              <span className="save-panel-kicker" id={sortLabelId}>{t('slotSortLabel')}</span>
+              <SegmentedControl<SlotSort>
+                semantics="radio"
+                className="segmented-field"
+                aria-labelledby={sortLabelId}
+                value={sort}
+                onChange={handleSortChange}
+                options={[
+                  { value: 'manual', label: t('slotSortManual') },
+                  { value: 'name', label: t('slotSortName') },
+                  { value: 'date', label: t('slotSortDate') },
+                ]}
+              />
+            </div>
             <SlotList mode={mode.type}>
-              {slots.map((slot, slotIndex) => {
+              {slotOrder.map((slotIndex) => {
+                const slot = slots[slotIndex] ?? null;
                 const { action, note, overlay } = cardState(slotIndex);
                 const isSource =
                   (mode.type === 'move' && mode.slotIndex === slotIndex) || note !== undefined;
