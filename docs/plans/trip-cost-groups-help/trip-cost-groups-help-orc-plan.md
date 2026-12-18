@@ -1,13 +1,14 @@
 ---
 name: trip-cost-groups-help
 type: orc-plan
-status: APPROVED
+status: IMPLEMENTING
 source_brainstorm: none
 planner: gpt-6.1-terra requested
-implementer: unassigned
+implementer: claude sonnet medium
+dispatch: ctx_34036fc6c2aa
 created: 2026-12-11
 refreshed: 2026-12-15
-phases: 0/2
+phases: 1/2
 size: M
 ---
 
@@ -95,5 +96,23 @@ No backend, cloud sync, trip calculation changes, workbook schema changes, relea
 ### Refreshed draft (2026-12-15)
 
 Main-only draft reconciled to dev 8190cf7 and review fixes incorporated; not approved or implemented. Requested planner model gpt-6.1-terra, effective runtime model and effort unverified. No tests run during planning.
+
+### Implementer started - P1 only (2026-12-18)
+
+Requested claude/sonnet/medium, dispatch ctx_34036fc6c2aa. Scope P1 only; P2 deferred. Pre-start usage: claude session 6%, weekly 90%.
+
+### Implementer report - P1 (2026-12-18)
+
+STATUS done, DELEGATION direct. Disclosure store v2 (ordered {id,open} groups, cap 200, v1 migrate+backup), useGroupDisclosure hook, DisclosureRow disabled/toggleLabel props, collapsible CoupleCard with duplicate-name ordinals from CostSummary, CSS, i18n in 5 catalogs, docs/DESIGN.md and docs/data-sync-readiness.md. Implementer ran focused tests (17 files, 224 pass), typecheck, i18n:check; fail-first proven by hand. Coordinator reran focused tests, typecheck, i18n:check, git diff --check: all pass. Full suite and build pending.
+cost: stage=implement harness=claude model=sonnet/medium time=n/a usage=n/a
+
+### Review round 1 (2026-12-18)
+
+Reviewer antigravity/gemini-4-hydrogen high (dispatch ctx_bdf65eef9793), VERDICT fixes-needed, checks pass. F1 major test: no schema 3 same-device ID round-trip test. F2 major test: no real-CostSummary/print-data invariant on collapse. F3 minor bug: setGroupOpen accepts empty id. F4 minor docs: DESIGN.md toggle-name wording stale, s-details missing from table. All four sent to the implementer (ctx_34036fc6c2aa).
+cost: stage=review harness=antigravity model=gemini-4-hydrogen/high time=n/a usage=n/a
+
+### P1 fixes, verification, commit (2026-12-18)
+
+Fix round 1 (F1-F4) done by the implementer (dispatch ctx_9a551ff62591). Coordinator checks: focused tests, typecheck, i18n:check, full suite (162 files, 1856 tests), build, git diff --check all pass. Browser verifier (sonnet, Edge, 320x480 and 1280x800, light and dark): pass; one pre-existing long-unbroken-name clip in .s-head (not touched by the diff). README screenshot capture changed only home page PNGs (no cost cards), restored. P1 committed as e2eda8c. P2 not started.
 
 <!-- run-log-end -->
