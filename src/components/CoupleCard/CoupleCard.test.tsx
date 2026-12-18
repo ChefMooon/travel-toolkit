@@ -5,6 +5,7 @@ import CoupleCard from './CoupleCard';
 import { COUPLE_ICONS, type CoupleSummary } from '../../store/types';
 import { useSettingsStore } from '../../store/settingsStore';
 import { rateRefresh } from '../../store/persistTestHelpers';
+import { useDisclosureStore } from '../../store/disclosureStore';
 
 // Mock the modals
 vi.mock('../IconChoiceModal', () => ({
@@ -483,6 +484,117 @@ describe('CoupleCard', () => {
       };
       render(<CoupleCard summary={eurTarget} />);
       expect(document.querySelector('.s-grand-lbl-sub')?.textContent).toBe('(€)');
+    });
+  });
+
+  describe('group details disclosure', () => {
+    const eurSummary: CoupleSummary = {
+      ...mockSummary,
+      currencies: [{ currency: 'EUR', shared: 100, subset: 0, individual: 0, subtotal: 100, targetEquivalent: 110 }],
+      grandTotal: 110,
+    };
+
+    beforeEach(() => {
+      useDisclosureStore.setState(useDisclosureStore.getInitialState(), true);
+      localStorage.clear();
+    });
+
+    const detailsToggle = () => screen.getByRole('button', { name: 'Details for Test Couple' });
+    const detailsBody = () => document.getElementById(detailsToggle().getAttribute('aria-controls')!)!;
+
+    it('is open by default with the details body available', () => {
+      render(<CoupleCard summary={mockSummary} />);
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'true');
+      expect(detailsBody()).not.toHaveAttribute('inert');
+      expect(screen.getByText('Subtotal')).toBeInTheDocument();
+    });
+
+    it('collapses with the keyboard-operable toggle, keeping name and grand total visible', () => {
+      render(<CoupleCard summary={mockSummary} />);
+      const toggle = detailsToggle();
+      expect(toggle.tagName).toBe('BUTTON');
+      act(() => toggle.focus());
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(document.activeElement).toBe(toggle);
+      expect(detailsBody()).toHaveAttribute('inert');
+      expect(detailsBody()).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.getByText('Test Couple')).not.toHaveAttribute('inert');
+      expect(document.querySelector('.s-grand')).not.toBeNull();
+      expect(document.querySelector('.s-grand')!.closest('[inert]')).toBeNull();
+      expect(document.querySelector('.s-grand-num')?.textContent).toBe('$175.00');
+    });
+
+    it('hides rate inputs from interaction while collapsed', () => {
+      useTripStore.getState().setExchangeRate('EUR', 1.5);
+      render(<CoupleCard summary={eurSummary} />);
+      const input = screen.getByLabelText('Exchange rate for EUR in US dollars');
+      expect(input.closest('[inert]')).toBeNull();
+      fireEvent.click(detailsToggle());
+      expect(input.closest('[inert]')).not.toBeNull();
+    });
+
+    it('remembers the choice after remount and keeps cards independent', () => {
+      const other: CoupleSummary = { ...mockSummary, coupleId: 'couple-2', coupleName: 'Other' };
+      const { unmount } = render(<><CoupleCard summary={mockSummary} /><CoupleCard summary={other} /></>);
+      fireEvent.click(detailsToggle());
+      expect(screen.getByRole('button', { name: 'Details for Other' })).toHaveAttribute('aria-expanded', 'true');
+      unmount();
+      render(<><CoupleCard summary={mockSummary} /><CoupleCard summary={other} /></>);
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('button', { name: 'Details for Other' })).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(detailsToggle());
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('gives duplicate group names distinct accessible toggle names', () => {
+      render(<>
+        <CoupleCard summary={{ ...mockSummary, coupleId: 'a' }} duplicateOrdinal={1} />
+        <CoupleCard summary={{ ...mockSummary, coupleId: 'b' }} duplicateOrdinal={2} />
+      </>);
+      expect(screen.getByRole('button', { name: 'Details for Test Couple (group 1)' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Details for Test Couple (group 2)' })).toBeInTheDocument();
+    });
+
+    it('does not change the trip data or totals when collapsing', () => {
+      const before = JSON.stringify(useTripStore.getState().getSnapshot());
+      render(<CoupleCard summary={mockSummary} />);
+      fireEvent.click(detailsToggle());
+      expect(JSON.stringify(useTripStore.getState().getSnapshot())).toBe(before);
+      expect(document.querySelector('.s-grand-num')?.textContent).toBe('$175.00');
+    });
+
+    it('disables the toggle while the rate editor is open and re-enables it after a blur commit', async () => {
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      render(<CoupleCard summary={eurSummary} />);
+      fireEvent.click(screen.getByLabelText('Edit rate for EUR'));
+      const input = await screen.findByLabelText('Exchange rate for EUR in US dollars');
+      expect(detailsToggle()).toBeDisabled();
+      fireEvent.click(detailsToggle());
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'true');
+      expect(input).toBeInTheDocument();
+      fireEvent.change(input, { target: { value: '1.25' } });
+      act(() => input.focus());
+      const outside = document.createElement('button');
+      document.body.append(outside);
+      act(() => outside.focus());
+      outside.remove();
+      await waitFor(() => expect(detailsToggle()).toBeEnabled());
+      expect(useTripStore.getState().exchangeRates.find((r) => r.currency === 'EUR')?.rateToUSD).toBe(1.25);
+      fireEvent.click(detailsToggle());
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('lets a keyboard user leave the editor with Escape and then collapse', async () => {
+      useTripStore.getState().hydrateExchangeRates(rateRefresh({ EUR: 0.91 }));
+      render(<CoupleCard summary={eurSummary} />);
+      fireEvent.click(screen.getByLabelText('Edit rate for EUR'));
+      const input = await screen.findByLabelText('Exchange rate for EUR in US dollars');
+      expect(detailsToggle()).toBeDisabled();
+      fireEvent.keyDown(input, { key: 'Escape' });
+      expect(detailsToggle()).toBeEnabled();
+      fireEvent.click(detailsToggle());
+      expect(detailsToggle()).toHaveAttribute('aria-expanded', 'false');
     });
   });
 });

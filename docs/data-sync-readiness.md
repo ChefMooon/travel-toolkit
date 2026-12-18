@@ -14,10 +14,19 @@ All eight persisted stores are created with `createPersistedStore` from `src/sto
 | Timezone (`timezone`) | Per field | `trackedZones` sync; `localTz` device-local. |
 | Currency (`currency`) | Device-local | `region`, `amount`, `baseCurrency`, `targetCurrency`. |
 | Forecast (`forecast`) | Device-local | `dailyBreakdownView`. |
-| Disclosure (`disclosure`) | Device-local | `open` disclosure preferences. |
+| Disclosure (`disclosure`) | Device-local | `open` fixed disclosure preferences and `groups`, an ordered list of `{ id, open }` choices for Trip Cost group cards (see below). |
 | Consent (`consent`) | Device-local | `consentChoice`, `analyticsConsent`. |
 
 `settings.explicit` records which settings were explicitly chosen, so a later account merge can distinguish user choices from defaults.
+
+### Group card disclosure preferences
+
+Each Trip Cost group card can collapse its details; groups are open by default and a collapsed choice is remembered on this device. The `disclosure` envelope is version 2: the fixed `open` record is unchanged and `groups` is an array of `{ id, open }` ordered from oldest to newest change. Version 1 migrates with its fixed values intact and an empty `groups` list, and the migration writes the usual one-time backup first.
+
+- At most 200 group choices are kept. Setting a different value moves a group to the newest position; setting the value it already has does not. Past 200, the oldest entries are evicted and an evicted group returns to its default (open).
+- The key is the group's ID. Copying a trip into a save slot keeps group IDs, so the original and the copy share a choice on this device. Importing a schema 3 workbook can recover the choice for the same IDs on the same device; older workbooks and other devices cannot.
+- These are view preferences, not trip data: they are not part of the trip document, save slots, workbook bytes, revision or undo.
+- Disclosure is outside the trip and save-slot Web Locks protocol and save confirmation. Two open tabs overwrite each other's choices (last writer wins). A version 1 build that reads a version 2 envelope quarantines it and blocks its writes for that storage session, and an already-open version 1 tab can overwrite version 2 without rereading it. No cross-tab protection is provided for these preferences.
 
 ## Trip document, versions, and identity
 
@@ -31,7 +40,7 @@ Three independent schema numbers are used:
 | `SAVE_SLOT_SCHEMA_VERSION` | 2 | Persisted slot record schema, stored in each slot's `schemaVersion`. |
 | `XLSX_SCHEMA_VERSION` | 3 | Workbook import/export layout schema. |
 
-The Zustand storage envelope remains `{ state, version }`. Current envelope versions are: trip 0, save slots 1, settings 0, timezone 0, currency 0, forecast 0, disclosure 1, and consent 0. These versions are separate from the three schemas above.
+The Zustand storage envelope remains `{ state, version }`. Current envelope versions are: trip 0, save slots 1, settings 0, timezone 0, currency 0, forecast 0, disclosure 2, and consent 0. These versions are separate from the three schemas above.
 
 When both trip references have UUIDs, identity comparison uses UUID; if either reference lacks a UUID, it falls back to `tripId`. `tripId` remains the user-editable trip label/identifier and is still subject to the existing six-digit and duplicate-label rules. A copied trip is a fork with a new UUID, creation time, revision 0, and `forkedFrom` set to its source UUID. Saving the same trip to its existing slot retains its UUID. Legacy workbook imports without a UUID receive a new UUID; valid workbook UUIDs are retained.
 

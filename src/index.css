@@ -4651,6 +4651,10 @@ tr.add-row td { padding: 0; border: none; }
 .s-head-icon { font-size: 16px; }
 
 .s-body { background: var(--surface); padding: 13px 15px; transition: background 0.4s; }
+.s-card .s-details { --disclosure-pad-x: 15px; background: var(--surface); }
+.s-details > .disclosure-body > .disclosure-body-clip > .disclosure-body-inner { padding: 0; }
+.s-details .disclosure-label { overflow-wrap: anywhere; }
+.disclosure-toggle:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .curr-block { margin-bottom: 11px; }
 .curr-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; line-height: 1; }

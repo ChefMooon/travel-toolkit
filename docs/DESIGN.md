@@ -851,6 +851,8 @@ JSDoc is the authoritative API reference.
 | `status` | Right-aligned summary, rendered outside the toggle button. |
 | `actions` | Right-aligned controls, rendered only while effectively open. |
 | `lockOpen` | Forces the row open. The toggle becomes a no-op and never calls `onOpenChange`. |
+| `disabled` | Disables the toggle button; the open state is unchanged. |
+| `toggleLabel` | Accessible name for the toggle when `title` alone is ambiguous. It should contain `title`. |
 | `className` | Appended to the root `.disclosure` element's class list. |
 | `data-testid` | Test hook on the root `<section>`. |
 | `children` | Body content, always mounted. |
@@ -859,8 +861,9 @@ JSDoc is the authoritative API reference.
 
 - **Status stays outside the toggle.** `status` (and `info` and `actions`) are
   siblings of the toggle button. The status is linked with `aria-describedby`,
-  so the toggle's accessible name is always exactly `title`. Tests and screen
-  readers depend on this. Never move status or actions inside the button.
+  so the toggle's accessible name is exactly `title`, unless the caller passes
+  `toggleLabel`, which then replaces it (it should contain `title`). Tests and
+  screen readers depend on this. Never move status or actions inside the button.
 - **Controlled state, persisted globally.** Pass `open` and `onOpenChange` from
   `useDisclosure(id, defaultOpen)` in
   [`disclosureStore.ts`](../src/store/disclosureStore.ts). Add each new row's id
@@ -873,6 +876,18 @@ JSDoc is the authoritative API reference.
   the lock is released.
 - **Body stays mounted.** A collapsed body is hidden with `aria-hidden` and
   `inert` but remains in the DOM, so drafts and component state survive collapse.
+- **Group card details.** Each Trip Cost group card (`CoupleCard`) puts a
+  `DisclosureRow` titled "Details" between the colored `.s-head` and the
+  `.s-grand` total, so the group name and grand total stay visible when it is
+  collapsed. Cards are open by default and each choice is remembered per group ID
+  on this device with `useGroupDisclosure(groupId)` (at most 200 choices; see
+  [data-sync-readiness](data-sync-readiness.md)). `.s-details` sets
+  `--disclosure-pad-x: 15px` and removes the body inner padding, because `.s-body`
+  already pads its content. The toggle's accessible name is
+  `toggleLabel` ("Details for {name}", with "(group N)" added only when several
+  groups share a name). The toggle is `disabled` while a rate is being edited
+  inline, so collapse cannot hide an open draft; `.disclosure-toggle:disabled`
+  uses `opacity: 0.55` and `cursor: not-allowed`.
 - **Global UI preference, not trip data.** Disclosure state is stored under the
   `travel-toolkit-ui-state` key and is shared across trips. Do not store it in
   trip data.
@@ -919,6 +934,7 @@ JSDoc is the authoritative API reference.
 | `.disclosure` | `src/components/ExtraCurrencies/ExtraCurrencies.tsx` | Extra currencies. `status` shows the added codes, or a "none" label, and is hidden while open. Has an `info` tooltip. |
 | `.disclosure` | `src/components/RouteEditor/RouteEditor.tsx` | Trip route. `status` shows the route preview and stop count, plus a `.disclosure-badge` warning count. While open, only the badge shows. Body wrapper is `.route-editor-body`. |
 | `.disclosure.cb` | `src/components/CostBreakdown/CostBreakdown.tsx` | Cost breakdown. Flush variant (`.cb.disclosure`, `--disclosure-pad-x: 0`). `actions` is the by-location / by-type view switcher. `lockOpen` is passed by `CostSummary.tsx` while the print dialog it opens is showing. |
+| `.disclosure.s-details` | `src/components/CoupleCard/CoupleCard.tsx` | Trip Cost group card details. Sits between `.s-head` and `.s-grand`; state is per group ID via `useGroupDisclosure`. Passes `toggleLabel` and disables the toggle while a rate is edited inline. |
 
 ## 14. Change Management Rules
 

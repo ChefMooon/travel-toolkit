@@ -111,6 +111,27 @@ describe('DisclosureRow', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('disabled blocks activation without changing the open state', () => {
+    const { onOpenChange } = setup({ open: true, disabled: true });
+    const toggle = screen.getByRole('button', { name: 'Route' });
+    expect(toggle).toBeDisabled();
+    fireEvent.click(toggle);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('is enabled by default', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Route' })).toBeEnabled();
+  });
+
+  it('toggleLabel sets the accessible name while the visible title stays', () => {
+    setup({ toggleLabel: 'Route for Trip A' });
+    const toggle = screen.getByRole('button', { name: 'Route for Trip A' });
+    expect(toggle).toHaveTextContent('Route');
+    expect(screen.getByRole('heading', { name: 'Route' })).toBeInTheDocument();
+  });
+
   it('keeps children mounted when closed', () => {
     setup();
     expect(screen.getByText('Body content')).toBeInTheDocument();

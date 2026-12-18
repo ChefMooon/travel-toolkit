@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CostSummary from '@/components/CostSummary';
 import CostLedger from '@/components/CostLedger';
 import { useTripStore } from '@/store/tripStore';
+import { useDisclosureStore } from '@/store/disclosureStore';
 import { formatCurrency } from '@/i18n/format';
 import type { CostEntry, Couple, ExchangeRate, Stop } from '@/store/types';
 
@@ -59,7 +60,11 @@ beforeEach(() => {
   });
   setStore(secretCosts());
 });
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  useDisclosureStore.setState(useDisclosureStore.getInitialState(), true);
+  localStorage.clear();
+});
 
 // The breakdown section (and the print button inside it) is collapsed by default.
 function openerButton() {
@@ -76,6 +81,33 @@ async function openPrint(mode?: 'client') {
 }
 
 describe('TripPrintView', () => {
+  it('collapsing a group card changes neither the trip total nor the print output', async () => {
+    render(<CostSummary />);
+    // React useId values differ per mount; only the printed content is compared.
+    const stable = (html: string) => html.replace(/ (?:id|aria-labelledby)="_r_[^"]*"/g, '');
+    async function capture() {
+      fireEvent.click(openerButton());
+      const dialog = await screen.findByRole('dialog');
+      const internal = stable(screen.getByTestId('internal-sheet').innerHTML);
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Client' }));
+      const client = stable(screen.getByTestId('client-sheet').innerHTML);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      return { internal, client };
+    }
+    const tripTotalText = () => screen.getByTestId('trip-total').textContent;
+    const toggle = screen.getByRole('button', { name: 'Details for Alpha' });
+    const before = await capture();
+    const totalBefore = tripTotalText();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(tripTotalText()).toBe(totalBefore);
+    const after = await capture();
+    expect(after.internal).toBe(before.internal);
+    expect(after.client).toBe(before.client);
+    expect(before.internal.length).toBeGreaterThan(0);
+  });
+
   it('only offers printing when there are costs', () => {
     setStore([]);
     render(<CostSummary />);

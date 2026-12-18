@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { buildSummary, getTripTotal } from '@/lib/calculations';
 import type { TripSnapshot } from '@/store/types';
@@ -8,6 +8,7 @@ import { importWorkbook } from '../importWorkbook';
 import { parseSingleSheet } from '../singleSheetParser';
 import type { ExportSchema } from '../types';
 import { _resetIdCounter, WorkbookIdentityError } from '../validate';
+import { useDisclosureStore } from '@/store/disclosureStore';
 
 const uuid = 'd9b978c2-23ba-4a62-99c1-aa271d327c16';
 const sourceUuid = '2e167bb5-17c9-42e7-81c8-0cbf0d224269';
@@ -127,6 +128,24 @@ describe.each(['single-sheet', 'three-sheet'] as const)('%s complete workbook ro
   });
 });
 
+
+describe.each(['single-sheet', 'three-sheet'] as const)('%s group disclosure round trip (schema 3, same device)', (schema) => {
+  afterEach(() => {
+    useDisclosureStore.setState(useDisclosureStore.getInitialState(), true);
+    localStorage.clear();
+  });
+
+  it('keeps a group id so its collapsed choice still applies after import', async () => {
+    const source = makeSnapshot();
+    useDisclosureStore.getState().setGroupOpen('c2', false);
+    const imported = (await importWorkbook(toFile(build(schema, source)))).snapshot;
+    expect(imported.couples.map((couple) => couple.id)).toEqual(['c1', 'c2', 'c3']);
+    const choices = useDisclosureStore.getState().groups;
+    const choiceFor = (id: string) => choices.find((group) => group.id === id)?.open ?? true;
+    expect(choiceFor(imported.couples[1]!.id)).toBe(false);
+    expect(choiceFor(imported.couples[0]!.id)).toBe(true);
+  });
+});
 
 describe.each(['single-sheet', 'three-sheet'] as const)('%s identity', (schema) => {
   it('keeps duplicate and comma-containing names bound to IDs', async () => {

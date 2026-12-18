@@ -29,6 +29,20 @@ function formatFetchTime(isoStr: string, hour12: boolean) {
   return new Date(isoStr).toLocaleTimeString(activeLocale(), { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12 });
 }
 
+/** 1-based position of each name among groups sharing it; undefined for unique names. */
+function getDuplicateNameOrdinals(names: string[]): Array<number | undefined> {
+  const key = (name: string) => name.trim().toLocaleLowerCase();
+  const totals = new Map<string, number>();
+  for (const name of names) totals.set(key(name), (totals.get(key(name)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return names.map((name) => {
+    const k = key(name);
+    const ordinal = (seen.get(k) ?? 0) + 1;
+    seen.set(k, ordinal);
+    return (totals.get(k) ?? 0) > 1 ? ordinal : undefined;
+  });
+}
+
 export default function CostSummary() {
   const { t } = useTranslation();
   const clockFormat = useSettingsStore((s) => s.clockFormat);
@@ -69,6 +83,7 @@ export default function CostSummary() {
   );
 
   const tripTotal = getTripTotal(summaries);
+  const duplicateOrdinals = useMemo(() => getDuplicateNameOrdinals(summaries.map((summary) => summary.coupleName)), [summaries]);
 
   const breakdown = useMemo(
     () => buildCostBreakdown({ couples, costs, stops, globalMarkup, exchangeRates, targetCurrency }),
@@ -145,10 +160,11 @@ export default function CostSummary() {
           </div>
         ) : (
           <div className="s-cards">
-            {summaries.map((summary) => (
+            {summaries.map((summary, index) => (
               <CoupleCard
                 key={summary.coupleId}
                 summary={summary}
+                duplicateOrdinal={duplicateOrdinals[index]}
                 share={tripTotal !== null && tripTotal !== 0 && summary.grandTotal !== null
                   ? summary.grandTotal / tripTotal
                   : undefined}

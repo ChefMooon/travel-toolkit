@@ -12,11 +12,12 @@ vi.mock('@/store/tripStore', () => ({
 }));
 
 vi.mock('@/components/CoupleCard', () => ({
-  default: ({ summary, share }: {
+  default: ({ summary, share, duplicateOrdinal }: {
     summary: { coupleId: string; coupleName: string };
     share?: number;
+    duplicateOrdinal?: number;
   }) => (
-    <div data-testid="couple-card" data-share={share === undefined ? 'unavailable' : share}>
+    <div data-testid="couple-card" data-share={share === undefined ? 'unavailable' : share} data-ordinal={duplicateOrdinal ?? 'none'}>
       {summary.coupleName}:{summary.coupleId}
     </div>
   ),
@@ -335,6 +336,17 @@ describe('CostSummary', () => {
     expect(cards).toHaveLength(2);
     expect(screen.getByText('Group 1:c1')).toBeInTheDocument();
     expect(screen.getByText('Group 2:c2')).toBeInTheDocument();
+  });
+
+  it('numbers only groups that share a name so their toggles can be told apart', () => {
+    mockStoreState.couples = [
+      { id: 'c1', name: 'Smith', colorIndex: 1, iconIndex: 1, sortOrder: 0 },
+      { id: 'c2', name: 'Jones', colorIndex: 2, iconIndex: 2, sortOrder: 1 },
+      { id: 'c3', name: ' smith ', colorIndex: 3, iconIndex: 3, sortOrder: 2 },
+    ];
+    mockStoreState.costs = [{ id: 'cost-1', name: 'Hotel', currency: 'USD', value: 100, markupOverride: null, splitType: 'shared', assignedCoupleIds: [], sortOrder: 0 }];
+    render(<CostSummary />);
+    expect(screen.getAllByTestId('couple-card').map((card) => card.getAttribute('data-ordinal'))).toEqual(['1', 'none', '2']);
   });
 
   it('FE-SUM-004 separates the source link and exposes the rates disclosure relationship', () => {

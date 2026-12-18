@@ -21,6 +21,10 @@ export interface DisclosureRowProps {
   actions?: ReactNode;
   /** Forces the row open; the toggle becomes a no-op and never calls onOpenChange. */
   lockOpen?: boolean;
+  /** Disables the toggle button so it cannot be activated; the open state is unchanged. */
+  disabled?: boolean;
+  /** Accessible name for the toggle when the visible `title` alone is ambiguous; it should contain `title`. */
+  toggleLabel?: string;
   /** Appended to the root element's class list. */
   className?: string;
   'data-testid'?: string;
@@ -39,6 +43,8 @@ export interface DisclosureRowProps {
  *
  * The component is controlled: persist state with `useDisclosure(id, defaultOpen)`
  * from '@/store/disclosureStore'.
+ *
+ * `disabled` disables the toggle button; `toggleLabel` replaces its accessible name.
  *
  * `lockOpen` forces the row open: the body is shown, the toggle is a no-op and
  * `onOpenChange` is never called. `actions` render only while effectively open.
@@ -61,6 +67,8 @@ export default function DisclosureRow({
   status,
   actions,
   lockOpen = false,
+  disabled = false,
+  toggleLabel,
   className,
   'data-testid': testId,
   children,
@@ -82,6 +90,8 @@ export default function DisclosureRow({
             className="disclosure-toggle"
             aria-expanded={open}
             aria-controls={bodyId}
+            aria-label={toggleLabel}
+            disabled={disabled}
             aria-describedby={hasStatus ? statusId : undefined}
             onClick={() => { if (!lockOpen) onOpenChange(!open); }}
           >

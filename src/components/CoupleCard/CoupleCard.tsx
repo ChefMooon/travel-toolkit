@@ -11,14 +11,19 @@ import NumericInput from '@/components/NumericInput/NumericInput';
 import { formatNumber } from '@/i18n/format';
 import { formatCurrency as formatLocaleCurrency } from '@/i18n/format';
 import { useTranslation } from 'react-i18next';
+import DisclosureRow from '@/components/DisclosureRow';
+import { useGroupDisclosure } from '@/store/disclosureStore';
 
 interface CoupleCardProps {
   summary: CoupleSummary;
   share?: number;
+  /** 1-based position among groups that share this card's name, so toggle names stay distinct. */
+  duplicateOrdinal?: number;
 }
 
-export default function CoupleCard({ summary, share }: CoupleCardProps) {
+export default function CoupleCard({ summary, share, duplicateOrdinal }: CoupleCardProps) {
   const { t } = useTranslation();
+  const [detailsOpen, setDetailsOpen] = useGroupDisclosure(summary.coupleId);
   const [iconModalOpen, setIconModalOpen] = useState(false);
   const [colorModalOpen, setColorModalOpen] = useState(false);
   const [editingCurrency, setEditingCurrency] = useState<string | null>(null);
@@ -86,6 +91,17 @@ export default function CoupleCard({ summary, share }: CoupleCardProps) {
           </Tooltip>
           <span className="s-head-name" style={{ color: headerForeground }}><bdi dir="auto">{summary.coupleName}</bdi></span>
         </div>
+        <DisclosureRow
+          className="s-details"
+          title={t('details')}
+          toggleLabel={duplicateOrdinal !== undefined
+            ? t('groupDetailsForNth', { name: summary.coupleName, ordinal: duplicateOrdinal })
+            : t('groupDetailsFor', { name: summary.coupleName })}
+          open={detailsOpen}
+          onOpenChange={setDetailsOpen}
+          disabled={editingCurrency !== null}
+          data-testid="group-details"
+        >
         <div className="s-body">
           {summary.currencies.map((curr, idx) => {
             const rate = exchangeRates.find((r) => r.currency === curr.currency);
@@ -251,6 +267,7 @@ export default function CoupleCard({ summary, share }: CoupleCardProps) {
             );
           })}
         </div>
+        </DisclosureRow>
         <div className="s-grand" style={{ background: softBackground }}>
           <span className="s-grand-lbl">
             {t('grandTotal')}

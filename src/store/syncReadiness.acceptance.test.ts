@@ -91,10 +91,10 @@ describe('sync readiness acceptance', () => {
     expect(useTimezoneStore.getState()).toMatchObject(V160_TIMEZONE);
     expect(useCurrencyStore.getState()).toMatchObject(V160_CURRENCY);
     expect(useForecastStore.getState()).toMatchObject(V160_FORECAST);
-    expect(useDisclosureStore.getState()).toMatchObject(V160_DISCLOSURE);
+    expect(useDisclosureStore.getState()).toMatchObject({ ...V160_DISCLOSURE, groups: [] });
     expect(useConsentStore.getState()).toMatchObject(V160_CONSENT);
 
-    const migratedKeys = [FIXTURE_KEYS.trip, FIXTURE_KEYS.saveSlots, FIXTURE_KEYS.settings];
+    const migratedKeys = [FIXTURE_KEYS.trip, FIXTURE_KEYS.saveSlots, FIXTURE_KEYS.settings, FIXTURE_KEYS.disclosure];
     const backupKeys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
       .filter((key): key is string => key?.startsWith('travel-toolkit-backup-v1.6:') === true)
       .sort();
