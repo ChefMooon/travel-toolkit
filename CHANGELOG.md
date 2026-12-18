@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Save-slot changes and save-dependent trip actions now wait for coordinated storage confirmation before reporting success.
 - Pending and failed trip writes keep the unsaved-work navigation warning active.
 - Destination Forecast now matches climate averages to actual requested calendar dates (excluding phantom leap days in non-leap years, weighting multi-year and anniversary summaries by requested days, showing years on cross-year ranges, and paging daily breakdowns in 31-day pages for ranges longer than 31 days).
+- Destination Forecast now reports unavailable climate readings as missing instead of fabricating zeroes, averages summary metrics over available days only while preserving true zeroes, and omits units from unavailable values across metric and imperial views.
 
 ## [1.6.1] - 2026-12-07
 

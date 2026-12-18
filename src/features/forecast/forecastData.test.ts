@@ -201,3 +201,192 @@ describe('fetchClimateData calendar date integrity', () => {
     expect(finalPage[finalPage.length - 1]?.date).toBe('9999-12-31');
   });
 });
+
+describe('fetchClimateData missing readings integrity', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('preserves all-null observations as null without selecting rain or snow', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        daily: {
+          time: ['2000-05-01', '2001-05-01'],
+          temperature_2m_mean: [null, null],
+          temperature_2m_max: [null, null],
+          temperature_2m_min: [null, null],
+          precipitation_sum: [null, null],
+          rain_sum: [null, null],
+          snowfall_sum: [null, null],
+          sunshine_duration: [null, null],
+          daylight_duration: [null, null],
+          windspeed_10m_max: [null, null],
+        },
+      }),
+    }));
+
+    const summary = await fetchClimateData(testLocation, '2026-05-01', '2026-05-01');
+
+    expect(summary.avgMeanC).toBeNull();
+    expect(summary.avgHighC).toBeNull();
+    expect(summary.avgLowC).toBeNull();
+    expect(summary.avgPrecipitationMm).toBeNull();
+    expect(summary.avgRainMm).toBeNull();
+    expect(summary.avgSnowfallCm).toBeNull();
+    expect(summary.precipitationDisplay).toBeNull();
+    expect(summary.avgSunshineDurationHrs).toBeNull();
+    expect(summary.avgDaylightDurationHrs).toBeNull();
+    expect(summary.avgWindspeedMaxKmh).toBeNull();
+    expect(summary.days).toEqual([
+      {
+        date: '2026-05-01',
+        tempMeanC: null,
+        tempMaxC: null,
+        tempMinC: null,
+        precipitationMm: null,
+        rainMm: null,
+        snowfallCm: null,
+        precipitationDisplay: null,
+        sunshineDurationHrs: null,
+        daylightDurationHrs: null,
+        windspeedMaxKmh: null,
+      },
+    ]);
+  });
+
+  it('keeps true zeros and averages summaries over available days only for mixed observations', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        daily: {
+          time: ['2000-02-28', '2001-02-28', '2000-03-01', '2000-03-02'],
+          temperature_2m_mean: [0, null, null, 10],
+          temperature_2m_max: [0, null, null, 14],
+          temperature_2m_min: [-2, null, null, 6],
+          precipitation_sum: [0, null, null, 6],
+          rain_sum: [0, null, null, 6],
+          snowfall_sum: [0, null, null, 0],
+          sunshine_duration: [0, null, null, 36000],
+          daylight_duration: [39600, null, null, 43200],
+          windspeed_10m_max: [0, null, null, 20],
+        },
+      }),
+    }));
+
+    const threeDay = await fetchClimateData(testLocation, '2026-02-28', '2026-03-02');
+    expect(threeDay.days[0]).toMatchObject({
+      date: '2026-02-28',
+      tempMeanC: 0,
+      precipitationMm: 0,
+      rainMm: 0,
+      snowfallCm: 0,
+      precipitationDisplay: 'rain',
+      sunshineDurationHrs: 0,
+      windspeedMaxKmh: 0,
+    });
+    expect(threeDay.days[1]).toMatchObject({
+      date: '2026-03-01',
+      tempMeanC: null,
+      precipitationMm: null,
+      rainMm: null,
+      snowfallCm: null,
+      precipitationDisplay: null,
+      sunshineDurationHrs: null,
+      windspeedMaxKmh: null,
+    });
+    // Averages over 2 available days (02-28 and 03-02), excluding null 03-01
+    expect(threeDay.avgMeanC).toBe(5);
+    expect(threeDay.avgHighC).toBe(7);
+    expect(threeDay.avgLowC).toBe(2);
+    expect(threeDay.avgPrecipitationMm).toBe(3);
+    expect(threeDay.avgRainMm).toBe(3);
+    expect(threeDay.avgSnowfallCm).toBe(0);
+    expect(threeDay.precipitationDisplay).toBe('rain');
+    expect(threeDay.avgSunshineDurationHrs).toBe(5);
+    expect(threeDay.avgWindspeedMaxKmh).toBe(10);
+
+    // Zero + missing keeps true zero instead of null
+    const twoDay = await fetchClimateData(testLocation, '2026-02-28', '2026-03-01');
+    expect(twoDay.avgMeanC).toBe(0);
+    expect(twoDay.avgPrecipitationMm).toBe(0);
+    expect(twoDay.avgSunshineDurationHrs).toBe(0);
+    expect(twoDay.precipitationDisplay).toBe('rain');
+  });
+
+  it('handles absent metric series and absent baseline leap days without throwing or fabricating zeroes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        daily: {
+          time: ['2000-02-28', '2000-03-01'],
+          temperature_2m_mean: [10, 20],
+          temperature_2m_max: [14, 24],
+          temperature_2m_min: [6, 16],
+          // precipitation_sum, rain_sum, and sunshine_duration omitted entirely
+          snowfall_sum: [0, 4],
+          daylight_duration: [39600, 41400],
+          windspeed_10m_max: [12, 18],
+        },
+      }),
+    }));
+
+    const summary = await fetchClimateData(testLocation, '2028-02-28', '2028-03-01');
+
+    expect(summary.totalDays).toBe(3);
+    expect(summary.days.map((d) => d.date)).toEqual(['2028-02-28', '2028-02-29', '2028-03-01']);
+    // Absent baseline leap day stays present with null metrics
+    expect(summary.days[1]).toEqual({
+      date: '2028-02-29',
+      tempMeanC: null,
+      tempMaxC: null,
+      tempMinC: null,
+      precipitationMm: null,
+      rainMm: null,
+      snowfallCm: null,
+      precipitationDisplay: null,
+      sunshineDurationHrs: null,
+      daylightDurationHrs: null,
+      windspeedMaxKmh: null,
+    });
+    // Absent series become null, present positive snowfall selects 'snow' while (null, 0) stays null
+    expect(summary.days[0]?.precipitationDisplay).toBeNull();
+    expect(summary.days[2]?.precipitationDisplay).toBe('snow');
+    expect(summary.avgPrecipitationMm).toBeNull();
+    expect(summary.avgRainMm).toBeNull();
+    expect(summary.avgSunshineDurationHrs).toBeNull();
+    expect(summary.avgSnowfallCm).toBe(2);
+    expect(summary.precipitationDisplay).toBe('snow');
+    expect(summary.avgMeanC).toBe(15);
+  });
+
+  it('does not select snow when total precipitation is null and snowfall is zero', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        daily: {
+          time: ['2000-06-01', '2000-06-02'],
+          temperature_2m_mean: [15, 16],
+          temperature_2m_max: [20, 21],
+          temperature_2m_min: [10, 11],
+          precipitation_sum: [null, null],
+          rain_sum: [null, null],
+          snowfall_sum: [0, 4],
+          sunshine_duration: [null, null],
+          daylight_duration: [43200, 43200],
+          windspeed_10m_max: [10, 12],
+        },
+      }),
+    }));
+
+    const zeroSnowOnly = await fetchClimateData(testLocation, '2026-06-01', '2026-06-01');
+    expect(zeroSnowOnly.days[0]?.precipitationMm).toBeNull();
+    expect(zeroSnowOnly.days[0]?.snowfallCm).toBe(0);
+    expect(zeroSnowOnly.days[0]?.precipitationDisplay).toBeNull();
+    expect(zeroSnowOnly.precipitationDisplay).toBeNull();
+
+    const positiveSnow = await fetchClimateData(testLocation, '2026-06-02', '2026-06-02');
+    expect(positiveSnow.days[0]?.precipitationMm).toBeNull();
+    expect(positiveSnow.days[0]?.snowfallCm).toBe(4);
+    expect(positiveSnow.days[0]?.precipitationDisplay).toBe('snow');
+    expect(positiveSnow.precipitationDisplay).toBe('snow');
+  });
+});

@@ -11,18 +11,20 @@ export interface GeoLocation {
   displayName: string;
 }
 
+export type PrecipitationDisplay = 'rain' | 'snow' | null;
+
 export interface DailyClimate {
   date: string;
-  tempMeanC: number;
-  tempMaxC: number;
-  tempMinC: number;
-  precipitationMm: number;
-  rainMm: number;
-  snowfallCm: number;
-  precipitationDisplay: 'rain' | 'snow';
-  sunshineDurationHrs: number;
-  daylightDurationHrs: number;
-  windspeedMaxKmh: number;
+  tempMeanC: number | null;
+  tempMaxC: number | null;
+  tempMinC: number | null;
+  precipitationMm: number | null;
+  rainMm: number | null;
+  snowfallCm: number | null;
+  precipitationDisplay: PrecipitationDisplay;
+  sunshineDurationHrs: number | null;
+  daylightDurationHrs: number | null;
+  windspeedMaxKmh: number | null;
 }
 
 export type DailyClimateMetrics = Omit<DailyClimate, 'date'>;
@@ -31,16 +33,16 @@ export interface ClimateSummary {
   location: GeoLocation;
   dateFrom: string;
   dateTo: string;
-  avgHighC: number;
-  avgLowC: number;
-  avgMeanC: number;
-  avgPrecipitationMm: number;
-  avgRainMm: number;
-  avgSnowfallCm: number;
-  precipitationDisplay: 'rain' | 'snow';
-  avgSunshineDurationHrs: number;
-  avgDaylightDurationHrs: number;
-  avgWindspeedMaxKmh: number;
+  avgHighC: number | null;
+  avgLowC: number | null;
+  avgMeanC: number | null;
+  avgPrecipitationMm: number | null;
+  avgRainMm: number | null;
+  avgSnowfallCm: number | null;
+  precipitationDisplay: PrecipitationDisplay;
+  avgSunshineDurationHrs: number | null;
+  avgDaylightDurationHrs: number | null;
+  avgWindspeedMaxKmh: number | null;
   days: DailyClimate[];
   totalDays?: number;
   baselineByMonthDay?: Record<string, DailyClimateMetrics>;

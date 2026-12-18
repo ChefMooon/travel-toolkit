@@ -84,6 +84,85 @@ function formatClimateValue(value: number): string {
   return formatNumber(value, { maximumFractionDigits: 1 });
 }
 
+function isAvailableReading(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function renderClimateMetricValue(
+  value: number | null,
+  unit: string,
+  imperial: boolean,
+  unavailableLabel: string,
+  formatUnit: (displayUnit: string) => string = (displayUnit) => displayUnit,
+  options?: { unitClassName?: string; spaceBeforeUnit?: boolean },
+) {
+  if (!isAvailableReading(value)) {
+    return <span className="forecast-value-unavailable">{unavailableLabel}</span>;
+  }
+
+  const converted = climateDisplay(value, unit, imperial);
+  return (
+    <>
+      {formatClimateValue(converted.value)}
+      {options?.spaceBeforeUnit ? ' ' : null}
+      <span className={options?.unitClassName}>{formatUnit(converted.unit)}</span>
+    </>
+  );
+}
+
+function renderHighLowValue(
+  maxC: number | null,
+  minC: number | null,
+  imperial: boolean,
+  unavailableLabel: string,
+  options?: { unitClassName?: string; spaceBeforeUnit?: boolean },
+) {
+  const hasMax = isAvailableReading(maxC);
+  const hasMin = isAvailableReading(minC);
+
+  if (!hasMax && !hasMin) {
+    return <span className="forecast-value-unavailable">{unavailableLabel}</span>;
+  }
+
+  const tempUnit = imperial ? '°F' : '°C';
+  const sep = options?.spaceBeforeUnit ? ' ' : null;
+
+  if (hasMax && hasMin) {
+    return (
+      <span>
+        {formatClimateValue(climateDisplay(maxC, '°C', imperial).value)} / {formatClimateValue(climateDisplay(minC, '°C', imperial).value)}
+        {sep}
+        <span className={options?.unitClassName}>{tempUnit}</span>
+      </span>
+    );
+  }
+
+  if (hasMax) {
+    return (
+      <span>
+        {formatClimateValue(climateDisplay(maxC, '°C', imperial).value)}
+        {sep}
+        <span className={options?.unitClassName}>{tempUnit}</span> / <span className="forecast-value-unavailable">{unavailableLabel}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span>
+      <span className="forecast-value-unavailable">{unavailableLabel}</span> / {formatClimateValue(climateDisplay(minC!, '°C', imperial).value)}
+      {sep}
+      <span className={options?.unitClassName}>{tempUnit}</span>
+    </span>
+  );
+}
+
+function formatHeroTemperaturePart(value: number | null, imperial: boolean, unavailableLabel: string): string {
+  if (!isAvailableReading(value)) {
+    return unavailableLabel;
+  }
+  return `${formatClimateValue(climateDisplay(value, '°C', imperial).value)}°`;
+}
+
 const metricKeys: Record<string, TranslationKey> = {
   Snowfall: 'forecastSnowfall', Precipitation: 'forecastPrecipitation', 'Avg Mean Temp': 'forecastAvgMeanTemp',
   Rainfall: 'forecastRainfall', 'Total Precipitation': 'forecastTotalPrecipitation', 'Max Wind Speed': 'forecastMaxWindSpeed',
@@ -101,7 +180,7 @@ function renderEventDateRange(event: ForecastEvent): string {
 
 type SummaryMetric = {
   label: string;
-  value: number;
+  value: number | null;
   unit: string;
   Icon: typeof Thermometer;
 };
@@ -118,10 +197,19 @@ function getDailyPrimaryPrecipMetric(day: DailyClimate): DailyMetric {
     };
   }
 
+  if (day.precipitationDisplay === 'rain') {
+    return {
+      label: 'Precipitation',
+      value: day.precipitationMm,
+      unit: 'mm',
+      Icon: CloudRain,
+    };
+  }
+
   return {
     label: 'Precipitation',
-    value: day.precipitationMm,
-    unit: 'mm',
+    value: null,
+    unit: '',
     Icon: CloudRain,
   };
 }
@@ -270,6 +358,7 @@ function DailyTableView({ days, showYear }: { days: DailyClimate[]; showYear: bo
       {days.map((day) => {
         const isExpanded = expandedDate === day.date;
         const precipMetric = getDailyPrimaryPrecipMetric(day);
+        const unavailableLabel = t('forecastUnavailable');
         return (
           <div key={day.date} className="forecast-table-row-group">
             <button
@@ -284,16 +373,28 @@ function DailyTableView({ days, showYear }: { days: DailyClimate[]; showYear: bo
                 {formatDailyDate(day.date, showYear)}
               </span>
               <span className="forecast-table-cell" role="cell">
-                {formatClimateValue(climateDisplay(day.tempMaxC, '°C', imperial).value)} / {formatClimateValue(climateDisplay(day.tempMinC, '°C', imperial).value)} <span className="forecast-table-unit">{imperial ? '°F' : '°C'}</span>
+                {renderHighLowValue(day.tempMaxC, day.tempMinC, imperial, unavailableLabel, {
+                  unitClassName: 'forecast-table-unit',
+                  spaceBeforeUnit: true,
+                })}
               </span>
               <span className="forecast-table-cell forecast-table-col-hide" role="cell">
-                {formatClimateValue(climateDisplay(precipMetric.value, precipMetric.unit, imperial).value)} <span className="forecast-table-unit">{climateDisplay(precipMetric.value, precipMetric.unit, imperial).unit}</span>
+                {renderClimateMetricValue(precipMetric.value, precipMetric.unit, imperial, unavailableLabel, undefined, {
+                  unitClassName: 'forecast-table-unit',
+                  spaceBeforeUnit: true,
+                })}
               </span>
               <span className="forecast-table-cell forecast-table-col-hide-sm" role="cell">
-                {formatClimateValue(day.sunshineDurationHrs)} <span className="forecast-table-unit">h</span>
+                {renderClimateMetricValue(day.sunshineDurationHrs, 'h', imperial, unavailableLabel, undefined, {
+                  unitClassName: 'forecast-table-unit',
+                  spaceBeforeUnit: true,
+                })}
               </span>
               <span className="forecast-table-cell forecast-table-col-hide-sm" role="cell">
-                {formatClimateValue(day.daylightDurationHrs)} <span className="forecast-table-unit">h</span>
+                {renderClimateMetricValue(day.daylightDurationHrs, 'h', imperial, unavailableLabel, undefined, {
+                  unitClassName: 'forecast-table-unit',
+                  spaceBeforeUnit: true,
+                })}
               </span>
               <span className="forecast-table-cell forecast-table-col-expand" role="cell">
                 <ChevronDown size={16} strokeWidth={2} className={`forecast-table-chevron${isExpanded ? ' is-rotated' : ''}`} />
@@ -308,8 +409,7 @@ function DailyTableView({ days, showYear }: { days: DailyClimate[]; showYear: bo
                     </div>
                     <p className="forecast-summary-metric-label">{metricKeys[metric.label] ? t(metricKeys[metric.label]!) : metric.label}</p>
                     <p className="forecast-summary-metric-value">
-                      {formatClimateValue(climateDisplay(metric.value, metric.unit, imperial).value)}
-                      <span>{climateDisplay(metric.value, metric.unit, imperial).unit}</span>
+                      {renderClimateMetricValue(metric.value, metric.unit, imperial, unavailableLabel)}
                     </p>
                   </article>
                 ))}
@@ -361,6 +461,8 @@ function DailySingleDayView({
 
   const precipMetric = getDailyPrimaryPrecipMetric(selectedDay);
   const selectedLabel = formatDailyDate(selectedDay.date, showYear);
+  const unavailableLabel = t('forecastUnavailable');
+  const formatHoursUnit = () => t('forecastHoursShort');
 
   return (
     <div className="forecast-single-day">
@@ -409,7 +511,7 @@ function DailySingleDayView({
             </div>
             <p className="forecast-summary-metric-label">{t('forecastHighLow')}</p>
             <p className="forecast-summary-metric-value">
-              {formatClimateValue(climateDisplay(selectedDay.tempMaxC, '°C', imperial).value)} / {formatClimateValue(climateDisplay(selectedDay.tempMinC, '°C', imperial).value)}<span>{imperial ? '°F' : '°C'}</span>
+              {renderHighLowValue(selectedDay.tempMaxC, selectedDay.tempMinC, imperial, unavailableLabel)}
             </p>
           </article>
           <article className="forecast-summary-metric">
@@ -418,7 +520,7 @@ function DailySingleDayView({
             </div>
             <p className="forecast-summary-metric-label">{metricKeys[precipMetric.label] ? t(metricKeys[precipMetric.label]!) : precipMetric.label}</p>
             <p className="forecast-summary-metric-value">
-              {formatClimateValue(climateDisplay(precipMetric.value, precipMetric.unit, imperial).value)}<span>{climateDisplay(precipMetric.value, precipMetric.unit, imperial).unit}</span>
+              {renderClimateMetricValue(precipMetric.value, precipMetric.unit, imperial, unavailableLabel)}
             </p>
           </article>
           <article className="forecast-summary-metric">
@@ -427,7 +529,7 @@ function DailySingleDayView({
             </div>
             <p className="forecast-summary-metric-label">{t('forecastSunshine')}</p>
             <p className="forecast-summary-metric-value">
-              {formatClimateValue(selectedDay.sunshineDurationHrs)}<span>{t('forecastHoursShort')}</span>
+              {renderClimateMetricValue(selectedDay.sunshineDurationHrs, 'hrs', imperial, unavailableLabel, formatHoursUnit)}
             </p>
           </article>
           <article className="forecast-summary-metric">
@@ -436,7 +538,7 @@ function DailySingleDayView({
             </div>
             <p className="forecast-summary-metric-label">{t('forecastDaylight')}</p>
             <p className="forecast-summary-metric-value">
-              {formatClimateValue(selectedDay.daylightDurationHrs)}<span>{t('forecastHoursShort')}</span>
+              {renderClimateMetricValue(selectedDay.daylightDurationHrs, 'hrs', imperial, unavailableLabel, formatHoursUnit)}
             </p>
           </article>
         </div>
@@ -449,7 +551,7 @@ function DailySingleDayView({
               </div>
               <p className="forecast-summary-metric-label">{metricKeys[metric.label] ? t(metricKeys[metric.label]!) : metric.label}</p>
               <p className="forecast-summary-metric-value">
-                {formatClimateValue(climateDisplay(metric.value, metric.unit, imperial).value)}<span>{climateDisplay(metric.value, metric.unit, imperial).unit}</span>
+                {renderClimateMetricValue(metric.value, metric.unit, imperial, unavailableLabel)}
               </p>
             </article>
           ))}
@@ -956,10 +1058,13 @@ export default function ForecastTool() {
                   </div>
                   <p className="forecast-summary-metric-label">{t('forecastAvgMeanTemp')}</p>
                   <p className="forecast-hero-card-value">
-                    {formatClimateValue(climateDisplay(currentClimateData.avgMeanC, '°C', imperial).value)}<span>{imperial ? '°F' : '°C'}</span>
+                    {renderClimateMetricValue(currentClimateData.avgMeanC, '°C', imperial, t('forecastUnavailable'))}
                   </p>
                   <p className="forecast-hero-card-sublabel">
-                    {t('forecastHighLowValues', { high: formatClimateValue(climateDisplay(currentClimateData.avgHighC, '°C', imperial).value), low: formatClimateValue(climateDisplay(currentClimateData.avgLowC, '°C', imperial).value) })}
+                    {t('forecastHighLowValues', {
+                      high: formatHeroTemperaturePart(currentClimateData.avgHighC, imperial, t('forecastUnavailable')),
+                      low: formatHeroTemperaturePart(currentClimateData.avgLowC, imperial, t('forecastUnavailable')),
+                    })}
                   </p>
                 </article>
                 <div className="forecast-support-grid" role="list" aria-label={t('forecastClimateSummaryStats')}>
@@ -970,13 +1075,17 @@ export default function ForecastTool() {
                       </div>
                       <p className="forecast-summary-metric-label">{metricKeys[metric.label] ? t(metricKeys[metric.label]!) : metric.label}</p>
                       <p className="forecast-summary-metric-value">
-                        {formatClimateValue(climateDisplay(metric.value, metric.unit, imperial).value)}
-                        <span>{(() => {
-                          const unit = climateDisplay(metric.value, metric.unit, imperial).unit;
-                          if (!unit.endsWith('/day')) return unit;
-                          const base = unit.slice(0, -4);
-                          return t('forecastUnitPerDay', { unit: base === 'hrs' ? t('forecastHoursShort') : base });
-                        })()}</span>
+                        {renderClimateMetricValue(
+                          metric.value,
+                          metric.unit,
+                          imperial,
+                          t('forecastUnavailable'),
+                          (unit) => {
+                            if (!unit.endsWith('/day')) return unit;
+                            const base = unit.slice(0, -4);
+                            return t('forecastUnitPerDay', { unit: base === 'hrs' ? t('forecastHoursShort') : base });
+                          },
+                        )}
                       </p>
                     </article>
                   ))}

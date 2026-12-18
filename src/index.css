@@ -3009,6 +3009,25 @@ html.theme-switching *::after {
   overflow-wrap: anywhere;
 }
 
+.forecast-value-unavailable,
+.forecast-hero-card-value .forecast-value-unavailable,
+.forecast-summary-metric-value .forecast-value-unavailable {
+  color: var(--text-2);
+  font-weight: 600;
+  margin-left: 0;
+  overflow-wrap: anywhere;
+}
+
+.forecast-hero-card-value .forecast-value-unavailable {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.forecast-summary-metric-value .forecast-value-unavailable {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

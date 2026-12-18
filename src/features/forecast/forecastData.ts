@@ -1,4 +1,4 @@
-import type { ClimateSummary, DailyClimate, DailyClimateMetrics, GeoLocation } from './forecastTypes';
+import type { ClimateSummary, DailyClimate, DailyClimateMetrics, GeoLocation, PrecipitationDisplay } from './forecastTypes';
 import { activeLocale } from '@/i18n/format';
 import { isValidDateOnly } from '@/lib/dateOnly';
 
@@ -39,42 +39,73 @@ type GeocodingApiResponse = {
 
 type ClimateDailyResponse = {
   time: string[];
-  temperature_2m_mean: Array<number | null>;
-  temperature_2m_max: Array<number | null>;
-  temperature_2m_min: Array<number | null>;
-  precipitation_sum: Array<number | null>;
-  rain_sum: Array<number | null>;
-  snowfall_sum: Array<number | null>;
-  sunshine_duration: Array<number | null>;
-  daylight_duration: Array<number | null>;
-  windspeed_10m_max: Array<number | null>;
+  temperature_2m_mean?: Array<number | null>;
+  temperature_2m_max?: Array<number | null>;
+  temperature_2m_min?: Array<number | null>;
+  precipitation_sum?: Array<number | null>;
+  rain_sum?: Array<number | null>;
+  snowfall_sum?: Array<number | null>;
+  sunshine_duration?: Array<number | null>;
+  daylight_duration?: Array<number | null>;
+  windspeed_10m_max?: Array<number | null>;
 };
 
 type ClimateApiResponse = {
   daily?: ClimateDailyResponse;
 };
 
-function avg(values: number[]): number {
+const EMPTY_DAILY_METRICS: DailyClimateMetrics = {
+  tempMeanC: null,
+  tempMaxC: null,
+  tempMinC: null,
+  precipitationMm: null,
+  rainMm: null,
+  snowfallCm: null,
+  precipitationDisplay: null,
+  sunshineDurationHrs: null,
+  daylightDurationHrs: null,
+  windspeedMaxKmh: null,
+};
+
+function roundTenth(value: number): number {
+  const rounded = Math.round(value * 10) / 10;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function avg(values: number[]): number | null {
   if (values.length === 0) {
-    return 0;
+    return null;
   }
 
   const total = values.reduce((sum, value) => sum + value, 0);
-  return Math.round((total / values.length) * 10) / 10;
+  return roundTenth(total / values.length);
 }
 
-function weightedAvg(entries: Array<{ value: number; weight: number }>): number {
+function weightedAvg(entries: Array<{ value: number | null; weight: number }>): number | null {
   let total = 0;
   let totalWeight = 0;
   for (const { value, weight } of entries) {
-    if (weight <= 0) continue;
+    if (value === null || !Number.isFinite(value) || weight <= 0) continue;
     total += value * weight;
     totalWeight += weight;
   }
   if (totalWeight === 0) {
-    return 0;
+    return null;
   }
-  return Math.round((total / totalWeight) * 10) / 10;
+  return roundTenth(total / totalWeight);
+}
+
+function resolvePrecipitationDisplay(
+  precipitationMm: number | null,
+  snowfallCm: number | null,
+): PrecipitationDisplay {
+  if (snowfallCm !== null && snowfallCm > 0 && (precipitationMm === null || precipitationMm === 0)) {
+    return 'snow';
+  }
+  if (precipitationMm !== null) {
+    return 'rain';
+  }
+  return null;
 }
 
 function isoToUtcMs(iso: string): number {
@@ -179,8 +210,7 @@ function buildDayPageFromBaseline(
 
   for (let i = 0; i < count; i += 1) {
     const iso = utcMsToIso(startMs + i * DAY_MS);
-    const metrics = baselineByMonthDay[iso.slice(5)];
-    if (!metrics) continue;
+    const metrics = baselineByMonthDay[iso.slice(5)] ?? EMPTY_DAILY_METRICS;
     page.push({ date: iso, ...metrics });
   }
 
@@ -329,27 +359,29 @@ export async function fetchClimateData(
     }
 
     const entry = grouped[monthDay];
-    const pushIfNumber = (collection: number[], value: number | null | undefined) => {
-      if (value != null) {
+    const pushIfFinite = (collection: number[], value: number | null | undefined) => {
+      if (typeof value === 'number' && Number.isFinite(value)) {
         collection.push(value);
       }
     };
 
-    pushIfNumber(entry.means, daily.temperature_2m_mean[index]);
-    pushIfNumber(entry.maxes, daily.temperature_2m_max[index]);
-    pushIfNumber(entry.mins, daily.temperature_2m_min[index]);
-    pushIfNumber(entry.precip, daily.precipitation_sum[index]);
-    pushIfNumber(entry.rain, daily.rain_sum[index]);
-    pushIfNumber(entry.snow, daily.snowfall_sum[index]);
-    pushIfNumber(
+    pushIfFinite(entry.means, daily.temperature_2m_mean?.[index]);
+    pushIfFinite(entry.maxes, daily.temperature_2m_max?.[index]);
+    pushIfFinite(entry.mins, daily.temperature_2m_min?.[index]);
+    pushIfFinite(entry.precip, daily.precipitation_sum?.[index]);
+    pushIfFinite(entry.rain, daily.rain_sum?.[index]);
+    pushIfFinite(entry.snow, daily.snowfall_sum?.[index]);
+    const sunshineSec = daily.sunshine_duration?.[index];
+    pushIfFinite(
       entry.sunshine,
-      daily.sunshine_duration[index] != null ? daily.sunshine_duration[index]! / 3600 : null,
+      typeof sunshineSec === 'number' && Number.isFinite(sunshineSec) ? sunshineSec / 3600 : null,
     );
-    pushIfNumber(
+    const daylightSec = daily.daylight_duration?.[index];
+    pushIfFinite(
       entry.daylight,
-      daily.daylight_duration[index] != null ? daily.daylight_duration[index]! / 3600 : null,
+      typeof daylightSec === 'number' && Number.isFinite(daylightSec) ? daylightSec / 3600 : null,
     );
-    pushIfNumber(entry.wind, daily.windspeed_10m_max[index]);
+    pushIfFinite(entry.wind, daily.windspeed_10m_max?.[index]);
   });
 
   const baselineByMonthDay: Record<string, DailyClimateMetrics> = {};
@@ -363,7 +395,7 @@ export async function fetchClimateData(
       precipitationMm,
       rainMm: avg(entry.rain),
       snowfallCm,
-      precipitationDisplay: precipitationMm === 0 && snowfallCm > 0 ? 'snow' : 'rain',
+      precipitationDisplay: resolvePrecipitationDisplay(precipitationMm, snowfallCm),
       sunshineDurationHrs: avg(entry.sunshine),
       daylightDurationHrs: avg(entry.daylight),
       windspeedMaxKmh: avg(entry.wind),
@@ -393,7 +425,7 @@ export async function fetchClimateData(
     avgPrecipitationMm,
     avgRainMm: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.rainMm, weight }))),
     avgSnowfallCm,
-    precipitationDisplay: avgPrecipitationMm === 0 && avgSnowfallCm > 0 ? 'snow' : 'rain',
+    precipitationDisplay: resolvePrecipitationDisplay(avgPrecipitationMm, avgSnowfallCm),
     avgSunshineDurationHrs: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.sunshineDurationHrs, weight }))),
     avgDaylightDurationHrs: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.daylightDurationHrs, weight }))),
     avgWindspeedMaxKmh: weightedAvg(weightedDays.map(({ metrics, weight }) => ({ value: metrics.windspeedMaxKmh, weight }))),

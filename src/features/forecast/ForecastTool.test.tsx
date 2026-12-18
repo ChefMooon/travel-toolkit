@@ -664,4 +664,197 @@ describe('ForecastTool', () => {
     expect(nextBtn).toBeEnabled();
     expect(nextBtn).toHaveFocus();
   });
+
+  it('renders all-null climate readings as localized unavailable with no NaN or units in metric and imperial', async () => {
+    vi.setSystemTime(new Date(2026, 4, 1, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const allNullSummary: ClimateSummary = {
+      location: mockLocation,
+      dateFrom: '2026-05-01',
+      dateTo: '2026-05-01',
+      avgHighC: null,
+      avgLowC: null,
+      avgMeanC: null,
+      avgPrecipitationMm: null,
+      avgRainMm: null,
+      avgSnowfallCm: null,
+      precipitationDisplay: null,
+      avgSunshineDurationHrs: null,
+      avgDaylightDurationHrs: null,
+      avgWindspeedMaxKmh: null,
+      totalDays: 1,
+      days: [
+        {
+          date: '2026-05-01',
+          tempMeanC: null,
+          tempMaxC: null,
+          tempMinC: null,
+          precipitationMm: null,
+          rainMm: null,
+          snowfallCm: null,
+          precipitationDisplay: null,
+          sunshineDurationHrs: null,
+          daylightDurationHrs: null,
+          windspeedMaxKmh: null,
+        },
+      ],
+    };
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: allNullSummary,
+    });
+
+    const { container } = render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-05-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-05-01' } });
+
+    const heroCard = container.querySelector('.forecast-hero-card') as HTMLElement;
+    expect(heroCard).toHaveTextContent('Unavailable');
+    expect(heroCard).toHaveTextContent('High Unavailable · Low Unavailable');
+    expect(heroCard.textContent).not.toMatch(/°|NaN|32/);
+
+    const statsList = screen.getByRole('list', { name: 'Climate summary stats' });
+    const statsValues = Array.from(statsList.querySelectorAll('.forecast-summary-metric-value'));
+    expect(statsValues).toHaveLength(6);
+    for (const el of statsValues) {
+      expect(el).toHaveTextContent(/^Unavailable$/);
+    }
+
+    const table = screen.getByRole('table', { name: 'Daily climate breakdown' });
+    const row = within(table).getByRole('row', { name: /May 1/ });
+    expect(within(row).getAllByText('Unavailable')).toHaveLength(4);
+    expect(row.textContent).not.toMatch(/°C|°F|mm|cm|\bin\b|NaN|\bh\b/);
+
+    fireEvent.click(row);
+    const expandContent = table.querySelector('.forecast-table-expand-content') as HTMLElement;
+    const expandValues = Array.from(expandContent.querySelectorAll('.forecast-summary-metric-value'));
+    expect(expandValues).toHaveLength(5);
+    for (const el of expandValues) {
+      expect(el).toHaveTextContent(/^Unavailable$/);
+    }
+
+    // Single-day view with imperial enabled
+    act(() => { useSettingsStore.getState().setMeasurementSystem('imperial'); });
+    fireEvent.click(screen.getByRole('radio', { name: 'Day view' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Forecast for May 1' });
+    const panelValues = Array.from(panel.querySelectorAll('.forecast-summary-metric-value'));
+    expect(panelValues).toHaveLength(9);
+    for (const el of panelValues) {
+      expect(el).toHaveTextContent(/^Unavailable$/);
+    }
+    const primaryGrid = panel.querySelector('.forecast-single-day-primary') as HTMLElement;
+    expect(within(primaryGrid).getByText('Precipitation')).toBeInTheDocument();
+    expect(within(primaryGrid).queryByText('Snowfall')).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+    await act(async () => { await activateLanguage('fr-CA'); });
+    expect(heroCard).toHaveTextContent('Maximum Indisponible · Minimum Indisponible');
+    expect(heroCard.textContent).not.toMatch(/°/);
+    await act(async () => { await activateLanguage('en'); });
+  });
+
+  it('preserves true zero alongside missing and positive values across metric and imperial views', async () => {
+    vi.setSystemTime(new Date(2026, 2, 1, 12));
+    useForecastStore.setState({ dailyBreakdownView: 'table' });
+    const mixedSummary: ClimateSummary = {
+      location: mockLocation,
+      dateFrom: '2026-03-01',
+      dateTo: '2026-03-02',
+      avgHighC: 0,
+      avgLowC: null,
+      avgMeanC: 0,
+      avgPrecipitationMm: 0,
+      avgRainMm: 0,
+      avgSnowfallCm: 4,
+      precipitationDisplay: 'snow',
+      avgSunshineDurationHrs: null,
+      avgDaylightDurationHrs: 12,
+      avgWindspeedMaxKmh: 0,
+      totalDays: 2,
+      days: [
+        {
+          date: '2026-03-01',
+          tempMeanC: 0,
+          tempMaxC: 0,
+          tempMinC: null,
+          precipitationMm: 0,
+          rainMm: 0,
+          snowfallCm: 0,
+          precipitationDisplay: 'rain',
+          sunshineDurationHrs: null,
+          daylightDurationHrs: 12,
+          windspeedMaxKmh: 0,
+        },
+        {
+          date: '2026-03-02',
+          tempMeanC: null,
+          tempMaxC: null,
+          tempMinC: 5,
+          precipitationMm: null,
+          rainMm: null,
+          snowfallCm: 4,
+          precipitationDisplay: 'snow',
+          sunshineDurationHrs: 0,
+          daylightDurationHrs: null,
+          windspeedMaxKmh: null,
+        },
+      ],
+    };
+    (useGeocode as ReturnType<typeof vi.fn>).mockReturnValue(readyGeoQuery);
+    (useClimateData as ReturnType<typeof vi.fn>).mockReturnValue({
+      ...readyClimateQuery,
+      data: mixedSummary,
+    });
+
+    const { container } = render(<ForecastTool />);
+    selectFirstSuggestion();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-03-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-03-02' } });
+
+    const heroCard = container.querySelector('.forecast-hero-card') as HTMLElement;
+    expect(heroCard).toHaveTextContent('0°C');
+    expect(heroCard).toHaveTextContent('High 0° · Low Unavailable');
+    expect(heroCard.textContent).not.toContain('Unavailable°');
+
+    const table = screen.getByRole('table', { name: 'Daily climate breakdown' });
+    const row1 = within(table).getByRole('row', { name: /Mar 1/ });
+    const row2 = within(table).getByRole('row', { name: /Mar 2/ });
+    expect(row1).toHaveTextContent('0 °C / Unavailable');
+    expect(row1).toHaveTextContent('0 mm');
+    expect(row1).toHaveTextContent('12 h');
+    expect(row1.textContent).not.toContain('Unavailable h');
+    expect(row2).toHaveTextContent('Unavailable / 5 °C');
+    expect(row2).toHaveTextContent('4 cm');
+    expect(row2).toHaveTextContent('0 h');
+
+    // Imperial converts true zero 0°C -> 32°F without converting null
+    act(() => { useSettingsStore.getState().setMeasurementSystem('imperial'); });
+    expect(heroCard).toHaveTextContent('32°F');
+    expect(heroCard).toHaveTextContent('High 32° · Low Unavailable');
+    expect(row1).toHaveTextContent('32 °F / Unavailable');
+    expect(row2).toHaveTextContent('Unavailable / 41 °F');
+    expect(row2).toHaveTextContent('1.6 in');
+
+    // Verify consistent space before unit in fr-CA as well
+    vi.useRealTimers();
+    act(() => { useSettingsStore.getState().setMeasurementSystem('metric'); });
+    await act(async () => { await activateLanguage('fr-CA'); });
+    expect(row1).toHaveTextContent('0 °C / Indisponible');
+    expect(row2).toHaveTextContent('Indisponible / 5 °C');
+    await act(async () => { await activateLanguage('en'); });
+    act(() => { useSettingsStore.getState().setMeasurementSystem('imperial'); });
+
+    // Single-day view shows Snowfall for day 2 when snowfall supports the reading
+    fireEvent.click(screen.getByRole('radio', { name: 'Day view' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Mar 2' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Forecast for Mar 2' });
+    const primaryGrid = panel.querySelector('.forecast-single-day-primary') as HTMLElement;
+    expect(within(primaryGrid).getByText('Snowfall')).toBeInTheDocument();
+    expect(primaryGrid).toHaveTextContent('1.6in');
+    expect(primaryGrid).toHaveTextContent('Unavailable / 41°F');
+    expect(primaryGrid).toHaveTextContent('0hrs');
+    expect(panel.textContent).not.toContain('NaN');
+  });
 });

@@ -486,6 +486,7 @@ Destination Forecast daily breakdown:
 - Daily climate rows and single-day tabs represent actual requested UTC calendar dates (`YYYY-MM-DD` keys), so non-leap ranges never include February 29 and repeated month/day dates expand independently.
 - Daily dates format in the active locale as short month and day within a single calendar year, and include the year when the selected range crosses calendar years. Event cards keep their separate month/day formatter.
 - Ranges of 31 days or fewer render without pagination controls. Ranges over 31 days display a compact 31-day page bar (`.forecast-pagination`) at the top of the breakdown with 44px `.rule-btn` Previous/Next page buttons, the global `--focus` ring, and a centered localized `role="status"` day-range label (`--text-2`, `tabular-nums`) so controls do not shift or overflow at 320px or desktop. In Day view, Previous/Next day arrows step across page boundaries while keeping the horizontal chip strip bounded to the active page.
+- Unavailable climate readings (missing observations, absent provider series, or absent baseline days) render localized accessible unavailable wording (`.forecast-value-unavailable`, `--text-2`, wrapping cleanly at 320px) across summary, table, expanded detail, single-day, high/low, and imperial views with no unit appended and no fabricated zeroes. True zero measurements stay numeric with their unit, summaries average over available days only, and precipitation does not choose a rain or snow label without supporting readings.
 
 ## 9. Accessibility Requirements
 
@@ -948,5 +949,6 @@ Definition of done for design-affecting changes:
 | 1.7 | Unreleased | Merged `STYLE-GUIDE.md` into this document as Section 13 (Implementation Patterns) and renamed the document `DESIGN.md`. |
 | 1.8 | Unreleased | Edit-row text controls use a 16px minimum font size on narrow screens to avoid mobile focus zoom while keeping viewport zoom enabled. |
 | 1.9 | Unreleased | Documented Destination Forecast daily date formatting (years shown across calendar years) and the 31-day bounded pagination bar shown only for ranges longer than 31 days (8.12). |
+| 1.10 | Unreleased | Documented Destination Forecast unavailable reading state (localized unit-free `.forecast-value-unavailable` across summary, table, single-day, high/low, and imperial views, keeping true zeroes) (8.12). |
 
 The New Trip confirmation rechecks a saved trip before resetting; if the saved data cannot be verified, it offers the save and explicit discard choices.
