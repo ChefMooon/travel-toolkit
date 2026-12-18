@@ -125,6 +125,7 @@ Forecast data is a mixed model:
 | `src/store/timezoneStore.ts` | `travel-toolkit-timezone-data` | Local timezone preference and tracked timezone cards |
 | `src/store/currencyStore.ts` | `travel-toolkit-currency-data` | Selected region, last-used amount, base currency, and target currency for the currency converter |
 | `src/store/disclosureStore.ts` | `travel-toolkit-ui-state` | Open/closed state of collapsible rows (UI preference only; not trip data, not exported) |
+| `src/store/slotSortStore.ts` | `travel-toolkit-slot-sort` | How the save panel orders its cards (UI preference only; never rewrites slot positions) |
 
 ### Ephemeral stores
 

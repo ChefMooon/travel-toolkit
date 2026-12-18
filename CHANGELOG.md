@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Saved trips can be viewed in your own order, by name, or by trip start date. Sorting never changes where a trip is saved.
 - Trip Cost group cards can be collapsed to their header and grand total. Each card starts open and your choice is remembered on this device.
 - Trip Cost now has a short help section below the page that explains how costs are split, markup, unavailable totals, exchange rates, where your trip is stored and how to print or save a PDF. It is closed by default and available in every language.
 

@@ -4,7 +4,7 @@ This document describes the browser persistence contract that a future sync impl
 
 ## Sync and device-local data
 
-All eight persisted stores are created with `createPersistedStore` from `src/store/persist/`. The scope registry is declared alongside each store and can be inspected with `getStoreScopes()`.
+All nine persisted stores are created with `createPersistedStore` from `src/store/persist/`. The scope registry is declared alongside each store and can be inspected with `getStoreScopes()`.
 
 | Store | Scope | Persisted fields |
 | --- | --- | --- |
@@ -15,6 +15,7 @@ All eight persisted stores are created with `createPersistedStore` from `src/sto
 | Currency (`currency`) | Device-local | `region`, `amount`, `baseCurrency`, `targetCurrency`. |
 | Forecast (`forecast`) | Device-local | `dailyBreakdownView`. |
 | Disclosure (`disclosure`) | Device-local | `open` fixed disclosure preferences and `groups`, an ordered list of `{ id, open }` choices for Trip Cost group cards (see below). |
+| Slot sort (`slotSort`) | Device-local | `sort` view preference. |
 | Consent (`consent`) | Device-local | `consentChoice`, `analyticsConsent`. |
 
 `settings.explicit` records which settings were explicitly chosen, so a later account merge can distinguish user choices from defaults.
@@ -40,7 +41,7 @@ Three independent schema numbers are used:
 | `SAVE_SLOT_SCHEMA_VERSION` | 2 | Persisted slot record schema, stored in each slot's `schemaVersion`. |
 | `XLSX_SCHEMA_VERSION` | 3 | Workbook import/export layout schema. |
 
-The Zustand storage envelope remains `{ state, version }`. Current envelope versions are: trip 0, save slots 1, settings 0, timezone 0, currency 0, forecast 0, disclosure 2, and consent 0. These versions are separate from the three schemas above.
+The Zustand storage envelope remains `{ state, version }`. Current envelope versions are: trip 0, save slots 1, settings 0, timezone 0, currency 0, forecast 0, disclosure 2, slot sort 0, and consent 0. These versions are separate from the three schemas above.
 
 When both trip references have UUIDs, identity comparison uses UUID; if either reference lacks a UUID, it falls back to `tripId`. `tripId` remains the user-editable trip label/identifier and is still subject to the existing six-digit and duplicate-label rules. A copied trip is a fork with a new UUID, creation time, revision 0, and `forkedFrom` set to its source UUID. Saving the same trip to its existing slot retains its UUID. Legacy workbook imports without a UUID receive a new UUID; valid workbook UUIDs are retained.
 
@@ -60,7 +61,7 @@ Deletion is only prepared at the type level. `TripMeta.deletedAt`, `SaveSlot.del
 
 ## Storage keys and migration protection
 
-`src/store/persist/keys.ts` is the source of the eight localStorage keys and the `storageKey()` namespace seam. `getStorageNamespace()` currently returns `null`, so the existing keys remain unprefixed.
+`src/store/persist/keys.ts` is the source of the nine localStorage keys and the `storageKey()` namespace seam. `getStorageNamespace()` currently returns `null`, so the existing keys remain unprefixed.
 
 Before a legacy key is rewritten for migration, the storage layer creates a one-time backup at `travel-toolkit-backup-v1.6:<originalKey>`. Its JSON value contains `backedUpAt` and `raw`, where `raw` is the complete original localStorage string. To restore a whole-key backup manually, copy that `raw` string into the original key in browser DevTools' Local Storage panel. Backups are not automatically removed.
 

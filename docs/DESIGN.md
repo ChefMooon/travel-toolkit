@@ -488,6 +488,17 @@ Destination Forecast daily breakdown:
 - Ranges of 31 days or fewer render without pagination controls. Ranges over 31 days display a compact 31-day page bar (`.forecast-pagination`) at the top of the breakdown with 44px `.rule-btn` Previous/Next page buttons, the global `--focus` ring, and a centered localized `role="status"` day-range label (`--text-2`, `tabular-nums`) so controls do not shift or overflow at 320px or desktop. In Day view, Previous/Next day arrows step across page boundaries while keeping the horizontal chip strip bounded to the active page.
 - Unavailable climate readings (missing observations, absent provider series, or absent baseline days) render localized accessible unavailable wording (`.forecast-value-unavailable`, `--text-2`, wrapping cleanly at 320px) across summary, table, expanded detail, single-day, high/low, and imperial views with no unit appended and no fabricated zeroes. True zero measurements stay numeric with their unit, summaries average over available days only, and precipitation does not choose a rain or snow label without supporting readings.
 
+### 8.13 Save Data Slots sorting
+
+The save panel has a **Sort** row (`.save-panel-sort`, a `SegmentedControl` with radio semantics: Manual, Name, Date) at the top of its scrolling list.
+
+- Sorting changes only the drawn order. Slot positions, labels and stored data never change.
+- Manual is the stored order and the default. The choice is remembered on the device.
+- Name is locale-aware, ignores case and compares numbers by value; unnamed trips follow named ones.
+- Date is the trip start date, earliest first, then end date, then name; undated trips follow dated ones.
+- Name and Date draw empty slots last.
+- **Move…** switches to Manual first. Choosing Name or Date during a move cancels it.
+
 ## 9. Accessibility Requirements
 
 Target baseline: WCAG 2.1 AA for color contrast, keyboard access, and focus visibility.
