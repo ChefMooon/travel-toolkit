@@ -1,4 +1,5 @@
 import App from '@/App';
+import TripCostHelp from './TripCostHelp';
 import TripToolbar from '@/components/TripToolbar';
 import { useEffect, useRef } from 'react';
 import { useTripStore } from '@/store/tripStore';
@@ -64,6 +65,7 @@ export default function TripCostPage() {
       <TripToolbar />
       <TripCountdownStrip />
       <App />
+      <TripCostHelp />
     </>
   );
 }

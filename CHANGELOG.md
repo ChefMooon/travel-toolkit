@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Trip Cost group cards can be collapsed to their header and grand total. Each card starts open and your choice is remembered on this device.
+- Trip Cost now has a short help section below the page that explains how costs are split, markup, unavailable totals, exchange rates, where your trip is stored and how to print or save a PDF. It is closed by default and available in every language.
+
 ### Fixed
 
 - Tiny shared and subset costs now split into nonnegative cent amounts while preserving the rounded total.

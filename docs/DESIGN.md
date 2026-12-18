@@ -888,6 +888,19 @@ JSDoc is the authoritative API reference.
   groups share a name). The toggle is `disabled` while a rate is being edited
   inline, so collapse cannot hide an open draft; `.disclosure-toggle:disabled`
   uses `opacity: 0.55` and `cursor: not-allowed`.
+- **Trip Cost FAQ.** [`TripCostHelp`](../src/features/trip/TripCostHelp.tsx) is one
+  `DisclosureRow` with `headingLevel={2}` inside a `.card`, rendered by
+  `TripCostPage` after `App`, so it sits below the page content and outside
+  `<main>` on every mobile tab and on desktop. The row's `<section>` is the
+  labelled region and its `h2` is the label; do not add a second landmark with the
+  same label. It starts closed and its state is plain component state: it is not
+  remembered and has no `DisclosureId`. Each answer is an `h3` and a `<p>`
+  (`.trip-cost-help-q`, `.trip-cost-help-a`), using `--text` and `--text-2`. The
+  `.trip-cost-help` wrapper matches the `.main` page widths and, at 767px and
+  below, has 74px of bottom padding to clear the 58px fixed mobile nav; `.main`
+  drops its own 74px tail there (`.main:has(~ .trip-cost-help)`). Answers must stay
+  true to the app: rate lookups use an outside service, and trips live in this
+  browser only.
 - **Global UI preference, not trip data.** Disclosure state is stored under the
   `travel-toolkit-ui-state` key and is shared across trips. Do not store it in
   trip data.
@@ -935,6 +948,7 @@ JSDoc is the authoritative API reference.
 | `.disclosure` | `src/components/RouteEditor/RouteEditor.tsx` | Trip route. `status` shows the route preview and stop count, plus a `.disclosure-badge` warning count. While open, only the badge shows. Body wrapper is `.route-editor-body`. |
 | `.disclosure.cb` | `src/components/CostBreakdown/CostBreakdown.tsx` | Cost breakdown. Flush variant (`.cb.disclosure`, `--disclosure-pad-x: 0`). `actions` is the by-location / by-type view switcher. `lockOpen` is passed by `CostSummary.tsx` while the print dialog it opens is showing. |
 | `.disclosure.s-details` | `src/components/CoupleCard/CoupleCard.tsx` | Trip Cost group card details. Sits between `.s-head` and `.s-grand`; state is per group ID via `useGroupDisclosure`. Passes `toggleLabel` and disables the toggle while a rate is edited inline. |
+| `.disclosure` in `.trip-cost-help` | `src/features/trip/TripCostHelp.tsx` | Trip Cost FAQ. Heading level 2, closed by default, state not remembered. Sits below `App` on the Trip Cost page. |
 
 ## 14. Change Management Rules
 

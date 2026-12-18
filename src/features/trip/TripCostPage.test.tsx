@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import TripCostPage from './TripCostPage';
 import { useTripStore } from '@/store/tripStore';
 
-vi.mock('@/App', () => ({ default: () => <input aria-label="Trip text" /> }));
+vi.mock('@/App', () => ({ default: () => <main><input aria-label="Trip text" /></main> }));
 vi.mock('@/components/TripToolbar', () => ({ default: () => null }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ to, search, children, ...props }: React.ComponentProps<'a'> & { to: string; search?: { fromTrip?: boolean } }) => <a href={search?.fromTrip ? `${to}?fromTrip=true` : to} {...props}>{children}</a> }));
 
@@ -58,5 +58,15 @@ describe('Trip Cost history shortcuts', () => {
     expect(fireEvent.keyDown(window, { key: 'z', ctrlKey: true })).toBe(true);
     dialog.remove();
     expect(useTripStore.getState().tripName).toBe('Changed');
+  });
+});
+
+describe('Trip Cost help placement', () => {
+  it('renders the closed FAQ after the page content, outside the main landmark', () => {
+    render(<TripCostPage />);
+    const faq = screen.getByRole('region', { name: 'Trip Cost help' });
+    expect(screen.getByRole('main')).not.toContainElement(faq);
+    expect(screen.getByRole('main').compareDocumentPosition(faq) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trip Cost help' })).toHaveAttribute('aria-expanded', 'false');
   });
 });
