@@ -84,7 +84,7 @@
     ],
     "preflightPath": "",
     "fontCssFiles": [],
-    "primaryFontLabel": "Nunito (declared, not loaded)",
+    "primaryFontLabel": "Nunito",
     "ignoredUndefinedVarPrefixes": []
   },
   "builtAppDir": "dist",

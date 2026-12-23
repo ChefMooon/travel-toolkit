@@ -68,16 +68,6 @@
     "lead": "Current reflects what ships today. Proposed previews exist only on this page; app code is unchanged.",
     "items": [
       {
-        "key": "webfonts",
-        "title": "Load the declared Nunito webfont",
-        "heading": "Webfont loading",
-        "meta": "src/main.tsx · docs/DESIGN.md",
-        "currentLabel": "Current · system fallback",
-        "proposedLabel": "Decision options",
-        "sampleHtml": "<div>Plan shared trip costs.</div>",
-        "proposedHtml": "<div class=\"tt-font-note\">Bundle the Nunito @fontsource package locally, as Fraunces and JetBrains Mono already are, or keep the system font.</div>"
-      },
-      {
         "key": "unused-svgs",
         "title": "Remove 5 unreferenced legacy SVGs from public/",
         "heading": "Legacy public/*.svg assets",

@@ -278,7 +278,7 @@
         <h1>Travel Toolkit Design Specimen</h1>
         <p>Travel Toolkit's actual CSS tokens, typography roles, contrast ratios, and icons read directly from source.</p>
         <dl class="specimen-stats">
-          <div><dt>Family</dt><dd>Nunito (declared, not loaded)</dd></div>
+          <div><dt>Family</dt><dd>Nunito</dd></div>
           <div><dt>Weights in use</dt><dd>400 to 800</dd></div>
           <div><dt>Smallest to largest</dt><dd>11px to 72px</dd></div>
           <div><dt>Colour tokens</dt><dd>58</dd></div>
@@ -286,9 +286,8 @@
         </dl>
         <div class="specimen-findings">
           <div class="specimen-findings-group">
-            <h2>Broken <span>2</span></h2>
+            <h2>Broken <span>1</span></h2>
             <ul>
-              <li><a href="#typography">1 declared webfont not loaded</a><span>Nunito — no @font-face, font package, or stylesheet link loads it.</span></li>
               <li><a href="#sec-colours-hardcoded">2 undefined CSS variables</a><span>--bg-1, --card</span></li>
             </ul>
           </div>
@@ -315,21 +314,6 @@
           <p>Current reflects what ships today. Proposed previews exist only on this page; app code is unchanged.</p>
         </div>
         <div class="specimen-decisions">
-          <article class="specimen-decision" data-key="webfonts" data-title="Load the declared Nunito webfont">
-            <header><h3>Webfont loading</h3><span>src/main.tsx · docs/DESIGN.md</span></header>
-            <div class="specimen-versus">
-              <div><p class="specimen-versus-label">Current · system fallback</p>
-                <div class="specimen-sample"><div>Plan shared trip costs.</div></div></div>
-              <div class="specimen-proposed"><p class="specimen-versus-label">Decision options</p>
-                <div class="specimen-sample"><div class="tt-font-note">Bundle the Nunito @fontsource package locally, as Fraunces and JetBrains Mono already are, or keep the system font.</div></div></div>
-            </div>
-            <fieldset>
-              <legend>Your pick for Webfont loading</legend>
-              <label><input type="radio" name="webfonts" value="Keep current"> Keep current</label>
-              <label><input type="radio" name="webfonts" value="Use proposed"> Use proposed</label>
-              <label><input type="radio" name="webfonts" value="Decide later" checked> Decide later</label>
-            </fieldset>
-          </article>
           <article class="specimen-decision" data-key="unused-svgs" data-title="Remove 5 unreferenced legacy SVGs from public/">
             <header><h3>Legacy public/*.svg assets</h3><span>public/</span></header>
             <div class="specimen-versus">
