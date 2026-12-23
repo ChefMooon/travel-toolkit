@@ -2,7 +2,7 @@
   "title": "Travel Toolkit Design Specimen",
   "lead": "Travel Toolkit's actual CSS tokens, typography roles, contrast ratios, and icons read directly from source.",
   "checkedDate": "2026-12-22",
-  "checkedNote": "Run <code>npm run design:verify</code> to check whether this generated page matches the current source.",
+  "checkedNote": "Run <code>design-audit verify</code> to check whether this generated page matches the current source.",
   "copyHeader": "Travel Toolkit design decisions",
   "nav": [
     { "href": "#decisions", "label": "Decisions" },
