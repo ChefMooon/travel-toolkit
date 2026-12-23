@@ -181,21 +181,16 @@
     "weights": {
       "sectionId": "sec-weights",
       "title": "Font weights in source",
-      "description": "Numeric font-weight declarations extracted from src/index.css and TS/TSX files."
+      "meta": "Numeric font-weight declarations extracted from src/index.css and TS/TSX files."
     }
   },
   "colours": {
     "heading": "Colours",
-    "lead": "Semantic tokens read from :root, [data-theme=\"light\"], and [data-theme=\"dark\"] in src/index.css.",
-    "tokensTitle": "Semantic Tokens",
-    "contrastTitle": "Contrast Checks",
-    "hardcodedTitle": "Hard-coded & Undefined References"
+    "lead": "Semantic tokens read from :root, [data-theme=\"light\"], and [data-theme=\"dark\"] in src/index.css."
   },
   "icons": {
     "heading": "Icons",
     "lead": "Lucide icons rendered from the installed package alongside auto-extracted custom inline SVGs.",
-    "inlineSectionId": "sec-icons-inline",
-    "inlineTitle": "Custom inline SVGs",
     "inlineAutoMeta": {
       "ImportIcon": { "name": "SaveDataPanel ImportIcon", "size": 14, "flags": ["dup"], "usage": "Custom download arrow SVG in <code>SaveDataPanel.tsx</code> (duplicates Lucide <code>Download</code>/<code>Upload</code>)." },
       "ExportIcon": { "name": "SaveDataPanel ExportIcon", "size": 14, "flags": ["dup"], "usage": "Custom upload arrow SVG in <code>SaveDataPanel.tsx</code> (duplicates Lucide <code>Download</code>/<code>Upload</code>)." },
