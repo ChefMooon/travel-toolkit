@@ -216,6 +216,7 @@
       .specimen-colour-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--spec-border); border-radius: 12px; background: var(--spec-surface); font-size: 12px; line-height: 1.5; color: var(--spec-muted); }
       .specimen-colour-card h4 { margin: 0; font-size: 13px; font-weight: 700; color: var(--spec-heading); }
       .specimen-colour-card h5 { margin: 6px 0 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--spec-muted); }
+      .specimen-contrast-badge.is-unknown { background: var(--spec-warning-bg); color: var(--spec-warning-text); }
       .specimen-contrast-summary { margin: 0; font-size: 12px; font-weight: 600; color: var(--spec-heading); }
       .specimen-contrast-summary[hidden] { display: none; }
       .specimen-colour-card strong { color: var(--spec-text); }
@@ -546,7 +547,7 @@
         <div class="specimen-section" aria-labelledby="sec-colours-tokens">
           <div class="specimen-section-head">
             <h3 id="sec-colours-tokens">App Tokens (<code>--*</code>)</h3>
-            <span>58 tokens in <code>src/index.css</code> · rendered live from computed CSS variables</span>
+            <span>58 tokens in <code>src/index.css</code> · values read from source</span>
           </div>
           <div class="specimen-colour-table-wrap">
             <table class="specimen-colour-table" id="colour-tokens-table">
@@ -559,64 +560,64 @@
                 </tr>
               </thead>
               <tbody>
-                <tr data-token="--accent" data-light="#C4737A" data-dark=""><td><code>--accent</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--accent-soft" data-light="#F2E4E5" data-dark="rgba(196,115,122,0.13)"><td><code>--accent-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--bg" data-light="#F7F3EA" data-dark="#1A1918"><td><code>--bg</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--bg-2" data-light="#F0EBDF" data-dark="#24211F"><td><code>--bg-2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--bg-3" data-light="#E7E1D3" data-dark="#2D2A27"><td><code>--bg-3</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--border" data-light="#E0DACB" data-dark="#36322E"><td><code>--border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--border-2" data-light="#CEC7B6" data-dark="#46413C"><td><code>--border-2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--btn" data-light="#FBF8F1" data-dark="#23201E"><td><code>--btn</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c1" data-light="#C4737A" data-dark=""><td><code>--c1</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c1-border" data-light="#E8C4C7" data-dark="rgba(196,115,122,0.22)"><td><code>--c1-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c1-mid" data-light="#D8979D" data-dark=""><td><code>--c1-mid</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c1-soft" data-light="#F2E4E5" data-dark="rgba(196,115,122,0.13)"><td><code>--c1-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c2" data-light="#6A8F7A" data-dark=""><td><code>--c2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c2-border" data-light="#C0D8CA" data-dark="rgba(106,143,122,0.22)"><td><code>--c2-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c2-mid" data-light="#8AAF9A" data-dark=""><td><code>--c2-mid</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c2-soft" data-light="#E4EFE8" data-dark="rgba(106,143,122,0.13)"><td><code>--c2-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c3" data-light="#7B87BE" data-dark=""><td><code>--c3</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c3-border" data-light="#C4CAE8" data-dark="rgba(123,135,190,0.22)"><td><code>--c3-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c3-mid" data-light="#9AA5CF" data-dark=""><td><code>--c3-mid</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c3-soft" data-light="#E8EAF6" data-dark="rgba(123,135,190,0.13)"><td><code>--c3-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c4" data-light="#C49A6A" data-dark=""><td><code>--c4</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c4-border" data-light="#E8D4B8" data-dark="rgba(196,154,106,0.22)"><td><code>--c4-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c4-mid" data-light="#D4B48A" data-dark=""><td><code>--c4-mid</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c4-soft" data-light="#F5EDE0" data-dark="rgba(196,154,106,0.13)"><td><code>--c4-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c5" data-light="#9B7BB4" data-dark=""><td><code>--c5</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c5-border" data-light="#D4C4E4" data-dark="rgba(155,123,180,0.22)"><td><code>--c5-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c5-mid" data-light="#B59CCA" data-dark=""><td><code>--c5-mid</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--c5-soft" data-light="#EDE8F4" data-dark="rgba(155,123,180,0.13)"><td><code>--c5-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--card-paper" data-light="#FFFDF8" data-dark="#221F1D"><td><code>--card-paper</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-bg" data-light="var(--btn)" data-dark=""><td><code>--control-bg</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-border" data-light="var(--rule-2)" data-dark=""><td><code>--control-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-border-width" data-light="1.5px" data-dark=""><td><code>--control-border-width</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-hover-border" data-light="var(--text-3)" data-dark=""><td><code>--control-hover-border</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-radius" data-light="12px" data-dark=""><td><code>--control-radius</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--control-radius-pill" data-light="999px" data-dark=""><td><code>--control-radius-pill</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--conversion-text" data-light="#53639A" data-dark="#98A8D9"><td><code>--conversion-text</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--danger" data-light="#A34848" data-dark="#D98A8A"><td><code>--danger</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--danger-fill" data-light="#A34848" data-dark=""><td><code>--danger-fill</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--danger-soft" data-light="#FAEBEB" data-dark="rgba(184,92,92,0.13)"><td><code>--danger-soft</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--focus" data-light="#A14B53" data-dark="#D8979D"><td><code>--focus</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--hover-bg" data-light="var(--bg-2)" data-dark="var(--bg-3)"><td><code>--hover-bg</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--markup-above" data-light="#E1F5E1" data-dark="#263D26"><td><code>--markup-above</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--markup-below" data-light="#FDE4E1" data-dark="#3D2626"><td><code>--markup-below</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--markup-equal" data-light="#FEF3D1" data-dark="#3D3A26"><td><code>--markup-equal</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--mobile-nav-active" data-light="#A14B53" data-dark="#D8979D"><td><code>--mobile-nav-active</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--rule" data-light="#E4DCCB" data-dark="#36322F"><td><code>--rule</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--rule-2" data-light="#D3CABA" data-dark="#47423F"><td><code>--rule-2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--shadow" data-light="0 1px 4px rgba(42,40,36,0.07), 0 6px 20px rgba(42,40,36,0.05)" data-dark="0 1px 4px rgba(0,0,0,0.3), 0 6px 20px rgba(0,0,0,0.2)"><td><code>--shadow</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--shadow-lg" data-light="0 16px 48px rgba(42,40,36,0.13)" data-dark="0 16px 48px rgba(0,0,0,0.4)"><td><code>--shadow-lg</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--shadow-sm" data-light="0 1px 2px rgba(42,40,36,0.06)" data-dark="0 1px 2px rgba(0,0,0,0.25)"><td><code>--shadow-sm</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--stamp-paper" data-light="#FFFDF8" data-dark="#E6DED0"><td><code>--stamp-paper</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--surface" data-light="#FFFFFF" data-dark="#211F1D"><td><code>--surface</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--surface-2" data-light="#F8F8F5" data-dark="#282522"><td><code>--surface-2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--text" data-light="#2A2824" data-dark="#EEEAE6"><td><code>--text</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--text-2" data-light="#5E5A53" data-dark="#9E9B96"><td><code>--text-2</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--text-3" data-light="#68635B" data-dark="#A39F9B"><td><code>--text-3</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--tool-icon-filter" data-light="sepia(0.34) saturate(1.2) hue-rotate(304deg) brightness(0.84) contrast(1.06)" data-dark="invert(85%) sepia(8%) saturate(430%) hue-rotate(307deg) brightness(0.98) contrast(0.96)"><td><code>--tool-icon-filter</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
-                <tr data-token="--topbar-accent" data-light="#A14B53" data-dark="#D8979D"><td><code>--topbar-accent</code></td><td data-cell="light"></td><td data-cell="dark"></td><td></td></tr>
+                <tr data-token="--accent" data-light="#C4737A" data-dark=""><td><code>--accent</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C4737A"></i></span><code>#C4737A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C4737A"></i></span><code>#C4737A</code></span></td><td></td></tr>
+                <tr data-token="--accent-soft" data-light="#F2E4E5" data-dark="rgba(196,115,122,0.13)"><td><code>--accent-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F2E4E5"></i></span><code>#F2E4E5</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(196,115,122,0.13)"></i></span><code>rgba(196,115,122,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--bg" data-light="#F7F3EA" data-dark="#1A1918"><td><code>--bg</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F7F3EA"></i></span><code>#F7F3EA</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #1A1918"></i></span><code>#1A1918</code></span></td><td></td></tr>
+                <tr data-token="--bg-2" data-light="#F0EBDF" data-dark="#24211F"><td><code>--bg-2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F0EBDF"></i></span><code>#F0EBDF</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #24211F"></i></span><code>#24211F</code></span></td><td></td></tr>
+                <tr data-token="--bg-3" data-light="#E7E1D3" data-dark="#2D2A27"><td><code>--bg-3</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E7E1D3"></i></span><code>#E7E1D3</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #2D2A27"></i></span><code>#2D2A27</code></span></td><td></td></tr>
+                <tr data-token="--border" data-light="#E0DACB" data-dark="#36322E"><td><code>--border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E0DACB"></i></span><code>#E0DACB</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #36322E"></i></span><code>#36322E</code></span></td><td></td></tr>
+                <tr data-token="--border-2" data-light="#CEC7B6" data-dark="#46413C"><td><code>--border-2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #CEC7B6"></i></span><code>#CEC7B6</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #46413C"></i></span><code>#46413C</code></span></td><td></td></tr>
+                <tr data-token="--btn" data-light="#FBF8F1" data-dark="#23201E"><td><code>--btn</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FBF8F1"></i></span><code>#FBF8F1</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #23201E"></i></span><code>#23201E</code></span></td><td></td></tr>
+                <tr data-token="--c1" data-light="#C4737A" data-dark=""><td><code>--c1</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C4737A"></i></span><code>#C4737A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C4737A"></i></span><code>#C4737A</code></span></td><td></td></tr>
+                <tr data-token="--c1-border" data-light="#E8C4C7" data-dark="rgba(196,115,122,0.22)"><td><code>--c1-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E8C4C7"></i></span><code>#E8C4C7</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(196,115,122,0.22)"></i></span><code>rgba(196,115,122,0.22)</code></span></td><td></td></tr>
+                <tr data-token="--c1-mid" data-light="#D8979D" data-dark=""><td><code>--c1-mid</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D8979D"></i></span><code>#D8979D</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D8979D"></i></span><code>#D8979D</code></span></td><td></td></tr>
+                <tr data-token="--c1-soft" data-light="#F2E4E5" data-dark="rgba(196,115,122,0.13)"><td><code>--c1-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F2E4E5"></i></span><code>#F2E4E5</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(196,115,122,0.13)"></i></span><code>rgba(196,115,122,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--c2" data-light="#6A8F7A" data-dark=""><td><code>--c2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #6A8F7A"></i></span><code>#6A8F7A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #6A8F7A"></i></span><code>#6A8F7A</code></span></td><td></td></tr>
+                <tr data-token="--c2-border" data-light="#C0D8CA" data-dark="rgba(106,143,122,0.22)"><td><code>--c2-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C0D8CA"></i></span><code>#C0D8CA</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(106,143,122,0.22)"></i></span><code>rgba(106,143,122,0.22)</code></span></td><td></td></tr>
+                <tr data-token="--c2-mid" data-light="#8AAF9A" data-dark=""><td><code>--c2-mid</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #8AAF9A"></i></span><code>#8AAF9A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #8AAF9A"></i></span><code>#8AAF9A</code></span></td><td></td></tr>
+                <tr data-token="--c2-soft" data-light="#E4EFE8" data-dark="rgba(106,143,122,0.13)"><td><code>--c2-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E4EFE8"></i></span><code>#E4EFE8</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(106,143,122,0.13)"></i></span><code>rgba(106,143,122,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--c3" data-light="#7B87BE" data-dark=""><td><code>--c3</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #7B87BE"></i></span><code>#7B87BE</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #7B87BE"></i></span><code>#7B87BE</code></span></td><td></td></tr>
+                <tr data-token="--c3-border" data-light="#C4CAE8" data-dark="rgba(123,135,190,0.22)"><td><code>--c3-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C4CAE8"></i></span><code>#C4CAE8</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(123,135,190,0.22)"></i></span><code>rgba(123,135,190,0.22)</code></span></td><td></td></tr>
+                <tr data-token="--c3-mid" data-light="#9AA5CF" data-dark=""><td><code>--c3-mid</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #9AA5CF"></i></span><code>#9AA5CF</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #9AA5CF"></i></span><code>#9AA5CF</code></span></td><td></td></tr>
+                <tr data-token="--c3-soft" data-light="#E8EAF6" data-dark="rgba(123,135,190,0.13)"><td><code>--c3-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E8EAF6"></i></span><code>#E8EAF6</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(123,135,190,0.13)"></i></span><code>rgba(123,135,190,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--c4" data-light="#C49A6A" data-dark=""><td><code>--c4</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C49A6A"></i></span><code>#C49A6A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #C49A6A"></i></span><code>#C49A6A</code></span></td><td></td></tr>
+                <tr data-token="--c4-border" data-light="#E8D4B8" data-dark="rgba(196,154,106,0.22)"><td><code>--c4-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E8D4B8"></i></span><code>#E8D4B8</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(196,154,106,0.22)"></i></span><code>rgba(196,154,106,0.22)</code></span></td><td></td></tr>
+                <tr data-token="--c4-mid" data-light="#D4B48A" data-dark=""><td><code>--c4-mid</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D4B48A"></i></span><code>#D4B48A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D4B48A"></i></span><code>#D4B48A</code></span></td><td></td></tr>
+                <tr data-token="--c4-soft" data-light="#F5EDE0" data-dark="rgba(196,154,106,0.13)"><td><code>--c4-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F5EDE0"></i></span><code>#F5EDE0</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(196,154,106,0.13)"></i></span><code>rgba(196,154,106,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--c5" data-light="#9B7BB4" data-dark=""><td><code>--c5</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #9B7BB4"></i></span><code>#9B7BB4</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #9B7BB4"></i></span><code>#9B7BB4</code></span></td><td></td></tr>
+                <tr data-token="--c5-border" data-light="#D4C4E4" data-dark="rgba(155,123,180,0.22)"><td><code>--c5-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D4C4E4"></i></span><code>#D4C4E4</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(155,123,180,0.22)"></i></span><code>rgba(155,123,180,0.22)</code></span></td><td></td></tr>
+                <tr data-token="--c5-mid" data-light="#B59CCA" data-dark=""><td><code>--c5-mid</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #B59CCA"></i></span><code>#B59CCA</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #B59CCA"></i></span><code>#B59CCA</code></span></td><td></td></tr>
+                <tr data-token="--c5-soft" data-light="#EDE8F4" data-dark="rgba(155,123,180,0.13)"><td><code>--c5-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #EDE8F4"></i></span><code>#EDE8F4</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(155,123,180,0.13)"></i></span><code>rgba(155,123,180,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--card-paper" data-light="#FFFDF8" data-dark="#221F1D"><td><code>--card-paper</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FFFDF8"></i></span><code>#FFFDF8</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #221F1D"></i></span><code>#221F1D</code></span></td><td></td></tr>
+                <tr data-token="--control-bg" data-light="var(--btn)" data-dark=""><td><code>--control-bg</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FBF8F1"></i></span><code>#FBF8F1</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #23201E"></i></span><code>#23201E</code></span></td><td></td></tr>
+                <tr data-token="--control-border" data-light="var(--rule-2)" data-dark=""><td><code>--control-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D3CABA"></i></span><code>#D3CABA</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #47423F"></i></span><code>#47423F</code></span></td><td></td></tr>
+                <tr data-token="--control-border-width" data-light="1.5px" data-dark=""><td><code>--control-border-width</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 1.5px"></i></span><code>1.5px</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 1.5px"></i></span><code>1.5px</code></span></td><td></td></tr>
+                <tr data-token="--control-hover-border" data-light="var(--text-3)" data-dark=""><td><code>--control-hover-border</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #68635B"></i></span><code>#68635B</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A39F9B"></i></span><code>#A39F9B</code></span></td><td></td></tr>
+                <tr data-token="--control-radius" data-light="12px" data-dark=""><td><code>--control-radius</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 12px"></i></span><code>12px</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 12px"></i></span><code>12px</code></span></td><td></td></tr>
+                <tr data-token="--control-radius-pill" data-light="999px" data-dark=""><td><code>--control-radius-pill</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 999px"></i></span><code>999px</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 999px"></i></span><code>999px</code></span></td><td></td></tr>
+                <tr data-token="--conversion-text" data-light="#53639A" data-dark="#98A8D9"><td><code>--conversion-text</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #53639A"></i></span><code>#53639A</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #98A8D9"></i></span><code>#98A8D9</code></span></td><td></td></tr>
+                <tr data-token="--danger" data-light="#A34848" data-dark="#D98A8A"><td><code>--danger</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A34848"></i></span><code>#A34848</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D98A8A"></i></span><code>#D98A8A</code></span></td><td></td></tr>
+                <tr data-token="--danger-fill" data-light="#A34848" data-dark=""><td><code>--danger-fill</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A34848"></i></span><code>#A34848</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A34848"></i></span><code>#A34848</code></span></td><td></td></tr>
+                <tr data-token="--danger-soft" data-light="#FAEBEB" data-dark="rgba(184,92,92,0.13)"><td><code>--danger-soft</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FAEBEB"></i></span><code>#FAEBEB</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: rgba(184,92,92,0.13)"></i></span><code>rgba(184,92,92,0.13)</code></span></td><td></td></tr>
+                <tr data-token="--focus" data-light="#A14B53" data-dark="#D8979D"><td><code>--focus</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A14B53"></i></span><code>#A14B53</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D8979D"></i></span><code>#D8979D</code></span></td><td></td></tr>
+                <tr data-token="--hover-bg" data-light="var(--bg-2)" data-dark="var(--bg-3)"><td><code>--hover-bg</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F0EBDF"></i></span><code>#F0EBDF</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #2D2A27"></i></span><code>#2D2A27</code></span></td><td></td></tr>
+                <tr data-token="--markup-above" data-light="#E1F5E1" data-dark="#263D26"><td><code>--markup-above</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E1F5E1"></i></span><code>#E1F5E1</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #263D26"></i></span><code>#263D26</code></span></td><td></td></tr>
+                <tr data-token="--markup-below" data-light="#FDE4E1" data-dark="#3D2626"><td><code>--markup-below</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FDE4E1"></i></span><code>#FDE4E1</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #3D2626"></i></span><code>#3D2626</code></span></td><td></td></tr>
+                <tr data-token="--markup-equal" data-light="#FEF3D1" data-dark="#3D3A26"><td><code>--markup-equal</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FEF3D1"></i></span><code>#FEF3D1</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #3D3A26"></i></span><code>#3D3A26</code></span></td><td></td></tr>
+                <tr data-token="--mobile-nav-active" data-light="#A14B53" data-dark="#D8979D"><td><code>--mobile-nav-active</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A14B53"></i></span><code>#A14B53</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D8979D"></i></span><code>#D8979D</code></span></td><td></td></tr>
+                <tr data-token="--rule" data-light="#E4DCCB" data-dark="#36322F"><td><code>--rule</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E4DCCB"></i></span><code>#E4DCCB</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #36322F"></i></span><code>#36322F</code></span></td><td></td></tr>
+                <tr data-token="--rule-2" data-light="#D3CABA" data-dark="#47423F"><td><code>--rule-2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D3CABA"></i></span><code>#D3CABA</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #47423F"></i></span><code>#47423F</code></span></td><td></td></tr>
+                <tr data-token="--shadow" data-light="0 1px 4px rgba(42,40,36,0.07), 0 6px 20px rgba(42,40,36,0.05)" data-dark="0 1px 4px rgba(0,0,0,0.3), 0 6px 20px rgba(0,0,0,0.2)"><td><code>--shadow</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 1px 4px rgba(42,40,36,0.07), 0 6px 20px rgba(42,40,36,0.05)"></i></span><code>0 1px 4px rgba(42,40,36,0.07), 0 6px 20px rgba(42,40,36,0.05)</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 1px 4px rgba(0,0,0,0.3), 0 6px 20px rgba(0,0,0,0.2)"></i></span><code>0 1px 4px rgba(0,0,0,0.3), 0 6px 20px rgba(0,0,0,0.2)</code></span></td><td></td></tr>
+                <tr data-token="--shadow-lg" data-light="0 16px 48px rgba(42,40,36,0.13)" data-dark="0 16px 48px rgba(0,0,0,0.4)"><td><code>--shadow-lg</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 16px 48px rgba(42,40,36,0.13)"></i></span><code>0 16px 48px rgba(42,40,36,0.13)</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 16px 48px rgba(0,0,0,0.4)"></i></span><code>0 16px 48px rgba(0,0,0,0.4)</code></span></td><td></td></tr>
+                <tr data-token="--shadow-sm" data-light="0 1px 2px rgba(42,40,36,0.06)" data-dark="0 1px 2px rgba(0,0,0,0.25)"><td><code>--shadow-sm</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 1px 2px rgba(42,40,36,0.06)"></i></span><code>0 1px 2px rgba(42,40,36,0.06)</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: 0 1px 2px rgba(0,0,0,0.25)"></i></span><code>0 1px 2px rgba(0,0,0,0.25)</code></span></td><td></td></tr>
+                <tr data-token="--stamp-paper" data-light="#FFFDF8" data-dark="#E6DED0"><td><code>--stamp-paper</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FFFDF8"></i></span><code>#FFFDF8</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #E6DED0"></i></span><code>#E6DED0</code></span></td><td></td></tr>
+                <tr data-token="--surface" data-light="#FFFFFF" data-dark="#211F1D"><td><code>--surface</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #FFFFFF"></i></span><code>#FFFFFF</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #211F1D"></i></span><code>#211F1D</code></span></td><td></td></tr>
+                <tr data-token="--surface-2" data-light="#F8F8F5" data-dark="#282522"><td><code>--surface-2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #F8F8F5"></i></span><code>#F8F8F5</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #282522"></i></span><code>#282522</code></span></td><td></td></tr>
+                <tr data-token="--text" data-light="#2A2824" data-dark="#EEEAE6"><td><code>--text</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #2A2824"></i></span><code>#2A2824</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #EEEAE6"></i></span><code>#EEEAE6</code></span></td><td></td></tr>
+                <tr data-token="--text-2" data-light="#5E5A53" data-dark="#9E9B96"><td><code>--text-2</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #5E5A53"></i></span><code>#5E5A53</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #9E9B96"></i></span><code>#9E9B96</code></span></td><td></td></tr>
+                <tr data-token="--text-3" data-light="#68635B" data-dark="#A39F9B"><td><code>--text-3</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #68635B"></i></span><code>#68635B</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A39F9B"></i></span><code>#A39F9B</code></span></td><td></td></tr>
+                <tr data-token="--tool-icon-filter" data-light="sepia(0.34) saturate(1.2) hue-rotate(304deg) brightness(0.84) contrast(1.06)" data-dark="invert(85%) sepia(8%) saturate(430%) hue-rotate(307deg) brightness(0.98) contrast(0.96)"><td><code>--tool-icon-filter</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: sepia(0.34) saturate(1.2) hue-rotate(304deg) brightness(0.84) contrast(1.06)"></i></span><code>sepia(0.34) saturate(1.2) hue-rotate(304deg) brightness(0.84) contrast(1.06)</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: invert(85%) sepia(8%) saturate(430%) hue-rotate(307deg) brightness(0.98) contrast(0.96)"></i></span><code>invert(85%) sepia(8%) saturate(430%) hue-rotate(307deg) brightness(0.98) contrast(0.96)</code></span></td><td></td></tr>
+                <tr data-token="--topbar-accent" data-light="#A14B53" data-dark="#D8979D"><td><code>--topbar-accent</code></td><td data-cell="light"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #A14B53"></i></span><code>#A14B53</code></span></td><td data-cell="dark"><span class="specimen-swatch-cell"><span class="specimen-swatch"><i style="background: #D8979D"></i></span><code>#D8979D</code></span></td><td></td></tr>
               </tbody>
             </table>
           </div>
@@ -625,8 +626,8 @@
 
         <div class="specimen-section" aria-labelledby="sec-colours-contrast">
           <div class="specimen-section-head">
-            <h3 id="sec-colours-contrast">Contrast Ratios (WCAG 2.1 AA, Computed Live)</h3>
-            <span>Normal text ≥ 4.5:1 · Large text &amp; UI parts ≥ 3.0:1 · Computed in JS, not hard-coded</span>
+            <h3 id="sec-colours-contrast">Contrast Ratios (WCAG 2.1 AA)</h3>
+            <span>Normal text ≥ 4.5:1 · Large text &amp; UI parts ≥ 3.0:1 · Computed from source when this page is built</span>
           </div>
           <p id="contrast-summary" class="specimen-contrast-summary">All 14 contrast pairs pass WCAG AA in light and dark themes.</p>
           <div class="specimen-colour-table-wrap">
@@ -639,7 +640,22 @@
                   <th>Dark</th>
                 </tr>
               </thead>
-              <tbody></tbody>
+              <tbody>
+                <tr class="passes"><td>Primary text on page background</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #2A2824; background: #F7F3EA">Aa</span><span style="margin-left: 8px">13.28:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #EEEAE6; background: #1A1918">Aa</span><span style="margin-left: 8px">14.67:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Primary text on card paper</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #2A2824; background: #FFFDF8">Aa</span><span style="margin-left: 8px">14.47:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #EEEAE6; background: #221F1D">Aa</span><span style="margin-left: 8px">13.69:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Secondary text (--text-2) on --bg</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #5E5A53; background: #F7F3EA">Aa</span><span style="margin-left: 8px">6.19:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #9E9B96; background: #1A1918">Aa</span><span style="margin-left: 8px">6.34:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Secondary text (--text-2) on --card-paper</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #5E5A53; background: #FFFDF8">Aa</span><span style="margin-left: 8px">6.74:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #9E9B96; background: #221F1D">Aa</span><span style="margin-left: 8px">5.92:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Tertiary text (--text-3) on --bg</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #68635B; background: #F7F3EA">Aa</span><span style="margin-left: 8px">5.38:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #A39F9B; background: #1A1918">Aa</span><span style="margin-left: 8px">6.68:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Tertiary text (--text-3) on --surface</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #68635B; background: #FFFFFF">Aa</span><span style="margin-left: 8px">5.96:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #A39F9B; background: #211F1D">Aa</span><span style="margin-left: 8px">6.25:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Danger text (--danger) on --bg</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #A34848; background: #F7F3EA">Aa</span><span style="margin-left: 8px">5.30:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #D98A8A; background: #1A1918">Aa</span><span style="margin-left: 8px">6.65:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Danger text (--danger) on --card-paper</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #A34848; background: #FFFDF8">Aa</span><span style="margin-left: 8px">5.77:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #D98A8A; background: #221F1D">Aa</span><span style="margin-left: 8px">6.20:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>White text on --danger-fill button</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #FFFFFF; background: #A34848">Aa</span><span style="margin-left: 8px">5.87:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #FFFFFF; background: #A34848">Aa</span><span style="margin-left: 8px">5.87:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Accent (--accent) on --bg</td><td>UI (3.0:1)</td><td><span class="specimen-pair-sample" style="color: #C4737A; background: #F7F3EA">Aa</span><span style="margin-left: 8px">3.12:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #C4737A; background: #1A1918">Aa</span><span style="margin-left: 8px">5.08:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Conversion text (--conversion-text) on --bg</td><td>Normal (4.5:1)</td><td><span class="specimen-pair-sample" style="color: #53639A; background: #F7F3EA">Aa</span><span style="margin-left: 8px">5.24:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #98A8D9; background: #1A1918">Aa</span><span style="margin-left: 8px">7.47:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Focus ring (--focus) on --bg</td><td>UI (3.0:1)</td><td><span class="specimen-pair-sample" style="color: #A14B53; background: #F7F3EA">Aa</span><span style="margin-left: 8px">5.20:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #D8979D; background: #1A1918">Aa</span><span style="margin-left: 8px">7.38:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Focus ring (--focus) on --card-paper</td><td>UI (3.0:1)</td><td><span class="specimen-pair-sample" style="color: #A14B53; background: #FFFDF8">Aa</span><span style="margin-left: 8px">5.66:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td><td><span class="specimen-pair-sample" style="color: #D8979D; background: #221F1D">Aa</span><span style="margin-left: 8px">6.89:1</span><span class="specimen-contrast-badge is-pass">PASS</span></td></tr>
+                <tr class="passes"><td>Primary border (--border) on --card-paper</td><td>Decorative (n/a; 3:1 only if sole control boundary)</td><td><span class="specimen-pair-sample" style="color: #E0DACB; background: #FFFDF8">Aa</span><span style="margin-left: 8px">1.37:1</span><span class="specimen-contrast-badge is-pass">INFO</span></td><td><span class="specimen-pair-sample" style="color: #36322E; background: #221F1D">Aa</span><span style="margin-left: 8px">1.29:1</span><span class="specimen-contrast-badge is-pass">INFO</span></td></tr>
+              </tbody>
             </table>
           </div>
         </div>
@@ -1571,124 +1587,6 @@
 
     <script>
       (() => {
-        const parseColor = (value) => {
-          const s = value.trim().toLowerCase();
-          if (s.startsWith('#')) {
-            let h = s.slice(1);
-            if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-            if (h.length === 4) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
-            return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
-          }
-          const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[/,]\s*([\d.]+%?))?\s*\)$/.exec(s);
-          if (m) {
-            const rawA = m[4];
-            const a = rawA === undefined ? 1 : (rawA.endsWith('%') ? parseFloat(rawA) / 100 : parseFloat(rawA));
-            return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
-          }
-          return null;
-        };
-        const composite = (fg, bg) => {
-          const a = fg.a;
-          return { r: Math.round(fg.r * a + bg.r * (1 - a)), g: Math.round(fg.g * a + bg.g * (1 - a)), b: Math.round(fg.b * a + bg.b * (1 - a)), a: 1 };
-        };
-        const luminance = ({ r, g, b }) => {
-          const c = [r, g, b].map((v) => { const n = v / 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); });
-          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-        };
-        const contrastRatio = (fgStr, bgStr) => {
-          const bg = parseColor(bgStr);
-          const fgRaw = parseColor(fgStr);
-          if (!bg || !fgRaw) return null;
-          const fg = fgRaw.a < 1 ? composite(fgRaw, bg) : fgRaw;
-          const l1 = luminance(fg);
-          const l2 = luminance(bg);
-          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-        };
-        const readThemeTokens = (isDark) => {
-          const prevDark = document.documentElement.getAttribute("data-theme") === "dark";
-          document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
-          const styles = getComputedStyle(document.documentElement);
-          const map = {};
-          document.querySelectorAll('#colour-tokens-table tbody tr[data-token]').forEach((row) => {
-            const token = row.dataset.token;
-            map[token] = styles.getPropertyValue(token).trim();
-          });
-          { const isDark = prevDark; document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light"); }
-          return map;
-        };
-        const resolve = (expr, map) => {
-          const m = /^var\(\s*(--[a-zA-Z0-9_-]+)\s*\)$/.exec((expr || '').trim());
-          return m ? (map[m[1]] || '') : expr;
-        };
-        const light = readThemeTokens(false);
-        const dark = readThemeTokens(true);
-        const renderSwatchCell = (cell, value) => {
-          cell.innerHTML = '';
-          const wrap = document.createElement('span');
-          wrap.className = 'specimen-swatch-cell';
-          const box = document.createElement('span');
-          box.className = 'specimen-swatch';
-          const fill = document.createElement('i');
-          fill.style.background = value;
-          box.appendChild(fill);
-          const code = document.createElement('code');
-          code.textContent = value;
-          wrap.append(box, code);
-          cell.appendChild(wrap);
-        };
-        document.querySelectorAll('#colour-tokens-table tbody tr[data-token]').forEach((row) => {
-          const token = row.dataset.token;
-          renderSwatchCell(row.querySelector('[data-cell="light"]'), light[token] || row.dataset.light);
-          renderSwatchCell(row.querySelector('[data-cell="dark"]'), dark[token] || row.dataset.dark);
-        });
-        const pairs = [{"id":"bodyText","label":"Primary text on page background","lightFg":"var(--text)","lightBg":"var(--bg)","darkFg":"var(--text)","darkBg":"var(--bg)","kind":"normal"},{"id":"bodyTextCard","label":"Primary text on card paper","lightFg":"var(--text)","lightBg":"var(--card-paper)","darkFg":"var(--text)","darkBg":"var(--card-paper)","kind":"normal"},{"id":"text2Bg","label":"Secondary text (--text-2) on --bg","lightFg":"var(--text-2)","lightBg":"var(--bg)","darkFg":"var(--text-2)","darkBg":"var(--bg)","kind":"normal"},{"id":"text2Card","label":"Secondary text (--text-2) on --card-paper","lightFg":"var(--text-2)","lightBg":"var(--card-paper)","darkFg":"var(--text-2)","darkBg":"var(--card-paper)","kind":"normal"},{"id":"text3Bg","label":"Tertiary text (--text-3) on --bg","lightFg":"var(--text-3)","lightBg":"var(--bg)","darkFg":"var(--text-3)","darkBg":"var(--bg)","kind":"normal"},{"id":"text3Surface","label":"Tertiary text (--text-3) on --surface","lightFg":"var(--text-3)","lightBg":"var(--surface)","darkFg":"var(--text-3)","darkBg":"var(--surface)","kind":"normal"},{"id":"dangerBg","label":"Danger text (--danger) on --bg","lightFg":"var(--danger)","lightBg":"var(--bg)","darkFg":"var(--danger)","darkBg":"var(--bg)","kind":"normal"},{"id":"dangerCard","label":"Danger text (--danger) on --card-paper","lightFg":"var(--danger)","lightBg":"var(--card-paper)","darkFg":"var(--danger)","darkBg":"var(--card-paper)","kind":"normal"},{"id":"dangerFill","label":"White text on --danger-fill button","lightFg":"#FFFFFF","lightBg":"var(--danger-fill)","darkFg":"#FFFFFF","darkBg":"var(--danger-fill)","kind":"normal"},{"id":"accentBg","label":"Accent (--accent) on --bg","lightFg":"var(--accent)","lightBg":"var(--bg)","darkFg":"var(--accent)","darkBg":"var(--bg)","kind":"ui"},{"id":"conversionBg","label":"Conversion text (--conversion-text) on --bg","lightFg":"var(--conversion-text)","lightBg":"var(--bg)","darkFg":"var(--conversion-text)","darkBg":"var(--bg)","kind":"normal"},{"id":"focusBg","label":"Focus ring (--focus) on --bg","lightFg":"var(--focus)","lightBg":"var(--bg)","darkFg":"var(--focus)","darkBg":"var(--bg)","kind":"ui"},{"id":"focusCard","label":"Focus ring (--focus) on --card-paper","lightFg":"var(--focus)","lightBg":"var(--card-paper)","darkFg":"var(--focus)","darkBg":"var(--card-paper)","kind":"ui"},{"id":"borderDecorative","label":"Primary border (--border) on --card-paper","lightFg":"var(--border)","lightBg":"var(--card-paper)","darkFg":"var(--border)","darkBg":"var(--card-paper)","kind":"info"}];
-        const makeContrastCell = (fg, bg, kind) => {
-          const td = document.createElement('td');
-          const r = contrastRatio(fg, bg);
-          const sample = document.createElement('span');
-          sample.className = 'specimen-pair-sample';
-          sample.style.color = fg;
-          sample.style.background = bg;
-          sample.textContent = 'Aa';
-          const ratioText = document.createElement('span');
-          ratioText.style.marginLeft = '8px';
-          ratioText.textContent = r === null ? 'n/a' : r.toFixed(2) + ':1';
-          td.append(sample, ratioText);
-          if (kind !== 'info') {
-            const min = kind === 'normal' ? 4.5 : 3.0;
-            const badge = document.createElement('span');
-            if (r === null) {
-              badge.className = 'specimen-contrast-badge is-pass';
-              badge.textContent = 'N/A';
-              td.appendChild(badge);
-            } else {
-              const pass = r >= min;
-              badge.className = 'specimen-contrast-badge ' + (pass ? 'is-pass' : 'is-fail');
-              badge.textContent = pass ? 'PASS' : 'FAIL';
-              td.appendChild(badge);
-            }
-          } else {
-            const note = document.createElement('span');
-            note.className = 'specimen-contrast-badge is-pass';
-            note.textContent = 'INFO';
-            td.appendChild(note);
-          }
-          return td;
-        };
-        const tbody = document.querySelector('#contrast-table tbody');
-        pairs.forEach((p) => {
-          const tr = document.createElement('tr');
-          const nameTd = document.createElement('td');
-          nameTd.textContent = p.label;
-          const ruleTd = document.createElement('td');
-          ruleTd.textContent = p.kind === 'normal' ? 'Normal (4.5:1)' : (p.kind === 'large' ? 'Large (3.0:1)' : (p.kind === 'ui' ? 'UI (3.0:1)' : 'Decorative (n/a; 3:1 only if sole control boundary)'));
-          tr.append(nameTd, ruleTd, makeContrastCell(resolve(p.lightFg, light), resolve(p.lightBg, light), p.kind), makeContrastCell(resolve(p.darkFg, dark), resolve(p.darkBg, dark), p.kind));
-          tbody.appendChild(tr);
-        });
-      })();
-    </script>
-    <script>
-      (() => {
         const storageKey = "travel-toolkit-design-specimen-theme";
         const diagTokens = ["--bg","--card-paper","--text","--focus"];
         const diagExtra = [{"label":"Modal title computed font-family","selector":".modal-title"},{"label":"Numeric amount computed font-family","selector":".amt"}];
@@ -1810,21 +1708,23 @@
         };
         const target = svgFor("")[0];
         const rows = [];
+        function swapIcon(original, target, rotate, index) {
+          if (!target) return original.cloneNode(true);
+          const icon = target.cloneNode(true);
+          icon.setAttribute('width', original.getAttribute('width'));
+          icon.setAttribute('height', original.getAttribute('height'));
+          const degrees = Array.isArray(rotate) ? rotate[index] : rotate;
+          if (degrees) icon.style.transform = 'rotate(' + degrees + 'deg)';
+          return icon;
+        }
         document.querySelectorAll('[data-icon-swap]').forEach((h) => {
-          rows.forEach(([label, name]) => {
+          const proposed = h.dataset.iconSwap === 'proposed' ? target : null;
+          rows.forEach(({ label, name, rotate }) => {
             const item = document.createElement('span');
             item.textContent = label;
             const icons = document.createElement('i');
-            svgFor(name).forEach((original) => {
-              const iconRow = rows.find((r) => r[0] === label && r[1] === name);
-              let icon = original.cloneNode(true);
-              if (h.dataset.iconSwap === 'proposed' && target) {
-                icon = target.cloneNode(true);
-                icon.setAttribute('width', original.getAttribute('width'));
-                icon.setAttribute('height', original.getAttribute('height'));
-                if (iconRow && iconRow.rotate) icon.style.transform = 'rotate(' + iconRow.rotate + 'deg)';
-              }
-              icons.appendChild(icon);
+            svgFor(name).forEach((original, index) => {
+              icons.appendChild(swapIcon(original, proposed, rotate, index));
             });
             item.appendChild(icons);
             h.appendChild(item);
@@ -1883,19 +1783,8 @@
 
         const table = document.getElementById('contrast-table');
         const rows = Array.from(table.querySelectorAll('tbody tr'));
-        rows.forEach((row) => row.classList.toggle('passes', !row.textContent.includes('FAIL')));
         const passing = rows.filter((row) => row.classList.contains('passes')).length;
         const failing = rows.length - passing;
-        const summaryEl = document.getElementById('contrast-summary');
-        if (summaryEl) {
-          if (rows.length > 0 && failing === 0) {
-            summaryEl.textContent = 'All ' + rows.length + ' contrast pair' + (rows.length === 1 ? '' : 's') + ' pass WCAG AA in light and dark themes.';
-            summaryEl.hidden = false;
-          } else {
-            summaryEl.textContent = '';
-            summaryEl.hidden = true;
-          }
-        }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'secondary compact specimen-pass-toggle';
