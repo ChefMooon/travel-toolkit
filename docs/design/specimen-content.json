@@ -69,13 +69,13 @@
     "items": [
       {
         "key": "webfonts",
-        "title": "Load declared webfonts (Nunito, Fraunces, JetBrains Mono)",
+        "title": "Load the declared Nunito webfont",
         "heading": "Webfont loading",
-        "meta": "index.html · docs/DESIGN.md",
+        "meta": "src/main.tsx · docs/DESIGN.md",
         "currentLabel": "Current · system fallback",
         "proposedLabel": "Decision options",
-        "sampleHtml": "<div class=\"modal-title\">Start a new trip?</div>",
-        "proposedHtml": "<div class=\"tt-font-note\">Bundle @fontsource packages locally (no external network request) or update DESIGN.md to document system fonts.</div>"
+        "sampleHtml": "<div>Plan shared trip costs.</div>",
+        "proposedHtml": "<div class=\"tt-font-note\">Bundle the Nunito @fontsource package locally, as Fraunces and JetBrains Mono already are, or keep the system font.</div>"
       },
       {
         "key": "unused-svgs",
@@ -113,21 +113,18 @@
             "role": "Modal title (Fraunces italic)",
             "measureId": "modal-title",
             "classes": [".modal-title"],
-            "flag": "fallback",
             "sampleHtml": "<div class=\"modal-title\">Start a new trip?</div>"
           },
           {
             "role": "Countdown hero number",
             "measureId": "countdown-num",
             "classes": [".countdown-result-number"],
-            "flag": "fallback",
             "sampleHtml": "<div class=\"countdown-result-number\">42</div>"
           },
           {
             "role": "Print summary title",
             "measureId": "print-title",
             "classes": [".ps-title"],
-            "flag": "fallback",
             "sampleHtml": "<h2 class=\"ps-title\">Japan Autumn</h2>"
           }
         ]
@@ -158,21 +155,18 @@
             "role": "Ledger amount (JetBrains Mono)",
             "measureId": "ledger-amt",
             "classes": [".amt"],
-            "flag": "fallback",
             "sampleHtml": "<span class=\"amt\">$124.50</span>"
           },
           {
             "role": "Summary grand total",
             "measureId": "summary-grand",
             "classes": [".s-grand-num"],
-            "flag": "fallback",
             "sampleHtml": "<span class=\"s-grand-num\">$1,248.00</span>"
           },
           {
             "role": "Route stop IATA code",
             "measureId": "route-stop-code",
             "classes": [".route-stop-code"],
-            "flag": "fallback",
             "sampleHtml": "<span class=\"route-stop-code\">YVR</span>"
           }
         ]

@@ -288,7 +288,7 @@
           <div class="specimen-findings-group">
             <h2>Broken <span>2</span></h2>
             <ul>
-              <li><a href="#typography">3 declared webfonts not loaded</a><span>Fraunces, JetBrains Mono, Nunito — no @font-face, font package, or stylesheet link loads them.</span></li>
+              <li><a href="#typography">1 declared webfont not loaded</a><span>Nunito — no @font-face, font package, or stylesheet link loads it.</span></li>
               <li><a href="#sec-colours-hardcoded">2 undefined CSS variables</a><span>--bg-1, --card</span></li>
             </ul>
           </div>
@@ -315,13 +315,13 @@
           <p>Current reflects what ships today. Proposed previews exist only on this page; app code is unchanged.</p>
         </div>
         <div class="specimen-decisions">
-          <article class="specimen-decision" data-key="webfonts" data-title="Load declared webfonts (Nunito, Fraunces, JetBrains Mono)">
-            <header><h3>Webfont loading</h3><span>index.html · docs/DESIGN.md</span></header>
+          <article class="specimen-decision" data-key="webfonts" data-title="Load the declared Nunito webfont">
+            <header><h3>Webfont loading</h3><span>src/main.tsx · docs/DESIGN.md</span></header>
             <div class="specimen-versus">
               <div><p class="specimen-versus-label">Current · system fallback</p>
-                <div class="specimen-sample"><div class="modal-title">Start a new trip?</div></div></div>
+                <div class="specimen-sample"><div>Plan shared trip costs.</div></div></div>
               <div class="specimen-proposed"><p class="specimen-versus-label">Decision options</p>
-                <div class="specimen-sample"><div class="tt-font-note">Bundle @fontsource packages locally (no external network request) or update DESIGN.md to document system fonts.</div></div></div>
+                <div class="specimen-sample"><div class="tt-font-note">Bundle the Nunito @fontsource package locally, as Fraunces and JetBrains Mono already are, or keep the system font.</div></div></div>
             </div>
             <fieldset>
               <legend>Your pick for Webfont loading</legend>
@@ -389,7 +389,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Modal title (Fraunces italic) <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Modal title (Fraunces italic)</div>
                 <div class="specimen-classes"><code>.modal-title</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>21px</span><span>700</span><span>css probe</span></div></div>
               </div>
@@ -400,7 +400,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Countdown hero number <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Countdown hero number</div>
                 <div class="specimen-classes"><code>.countdown-result-number</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>72px</span><span>700</span><span>1</span><span>tabular-nums</span><span>css probe</span></div></div>
               </div>
@@ -411,7 +411,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Print summary title <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Print summary title</div>
                 <div class="specimen-classes"><code>.ps-title</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>24px</span><span>700</span><span>css probe</span></div></div>
               </div>
@@ -463,7 +463,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Ledger amount (JetBrains Mono) <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Ledger amount (JetBrains Mono)</div>
                 <div class="specimen-classes"><code>.amt</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>13px</span><span>600</span><span>css probe</span></div></div>
               </div>
@@ -474,7 +474,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Summary grand total <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Summary grand total</div>
                 <div class="specimen-classes"><code>.s-grand-num</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>19px</span><span>600</span><span>css probe</span></div></div>
               </div>
@@ -485,7 +485,7 @@
 
             <div class="specimen-row">
               <div class="specimen-meta">
-                <div class="specimen-role">Route stop IATA code <em class="specimen-flag">fallback</em></div>
+                <div class="specimen-role">Route stop IATA code</div>
                 <div class="specimen-classes"><code>.route-stop-code</code></div>
                 <div class="specimen-spec"><div class="specimen-chips"><span>11px</span><span>700</span><span>css probe</span></div></div>
               </div>

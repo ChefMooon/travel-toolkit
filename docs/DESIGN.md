@@ -123,10 +123,16 @@ Primary group colors (1-5) are implemented as CSS variables and soft/border vari
 
 ### 4.3 Typography
 
-Loaded in [index.html](../index.html):
-- Nunito: primary UI text
+Declared families:
+- Nunito: primary UI text (not bundled; shows the system sans-serif unless the
+  visitor has Nunito installed)
 - Fraunces: modal/display headings
 - JetBrains Mono: numeric and code-like values (currencies, totals, percentages)
+
+Fraunces and JetBrains Mono are self-hosted through `@fontsource` packages
+imported in [main.tsx](../src/main.tsx), with no external font requests. Only
+Fraunces 700 (normal and italic) and JetBrains Mono 400, 600, 700 and 800 are
+loaded; add the import before using another weight or style.
 
 Type roles:
 - Card labels and metadata: uppercase, compact tracking, 10-11px
