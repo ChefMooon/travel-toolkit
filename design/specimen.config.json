@@ -1,0 +1,167 @@
+{
+  "output": "docs/design-specimen.generated.html",
+  "storagePrefix": "travel-toolkit-design-specimen",
+  "theme": {
+    "mode": "attribute",
+    "attribute": "data-theme",
+    "lightValue": "light",
+    "darkValue": "dark"
+  },
+  "brand": {
+    "title": "Travel Toolkit",
+    "htmlBrand": "Travel <b>Toolkit</b>",
+    "subtitle": "Design Specimen",
+    "favicon": "../public/favicon.svg",
+    "logo": "../public/favicon.svg"
+  },
+  "specimenThemeMap": {
+    "--spec-canvas": "var(--bg)",
+    "--spec-surface": "var(--card-paper)",
+    "--spec-raised": "var(--bg-2)",
+    "--spec-text": "var(--text)",
+    "--spec-muted": "var(--text-2)",
+    "--spec-border": "var(--border)",
+    "--spec-accent": "var(--accent)",
+    "--spec-heading": "var(--text)",
+    "--spec-hover": "var(--hover-bg)",
+    "--spec-soft-accent": "var(--accent-soft)",
+    "--spec-warning-bg": "var(--markup-equal)",
+    "--spec-warning-text": "var(--text)",
+    "--spec-danger-bg": "var(--danger-soft)",
+    "--spec-danger-border": "var(--danger)",
+    "--spec-danger": "var(--danger)",
+    "--spec-focus": "var(--focus)"
+  },
+  "sampleResetsCss": "      .specimen-sample .tool-landing-header { text-align: left; padding: 0; }\n      .specimen-sample .tool-landing-header h1 { margin: 0; }\n      .specimen-sample .tool-landing-header p { margin: 0; }\n      .specimen-sample .tool-card { display: inline-flex; width: auto; max-width: 260px; }\n      .specimen-sample .home-latest-post { border-top: 0; padding-top: 0; width: auto; }\n      .specimen-sample .modal-title { margin: 0; }\n      .specimen-sample .tool-page { padding: 0; gap: 0; }\n      .specimen-sample .countdown-result-number { margin: 0; }",
+  "decisionProposedCss": "      .specimen-proposed .tt-font-note { font-weight: 700; }",
+  "diagnostics": {
+    "tokens": ["--bg", "--card-paper", "--text", "--focus"],
+    "extraSelectors": [
+      { "label": "Modal title computed font-family", "selector": ".modal-title" },
+      { "label": "Numeric amount computed font-family", "selector": ".amt" }
+    ]
+  },
+  "sources": {
+    "rootDir": "src",
+    "excludePatterns": [
+      "\\.test\\.[jt]sx?$",
+      "/test/",
+      "/__tests__/"
+    ],
+    "cssFiles": [
+      "src/index.css"
+    ],
+    "codeDirs": [
+      "src"
+    ],
+    "inlineSvgDirs": [
+      "src/components",
+      "src/features",
+      "src/routes"
+    ],
+    "nonIconSvgFiles": [
+      "src/components/Logo/Logo.tsx",
+      "src/components/SectionArt/SectionArt.tsx",
+      "src/features/timezone/AnalogClock.tsx",
+      "src/routes/index.tsx"
+    ],
+    "candidateUnusedAssets": [
+      "public/currency.svg",
+      "public/forecast.svg",
+      "public/grid.svg",
+      "public/timezone.svg",
+      "public/trip-cost.svg",
+      "public/travel-toolkit-512x512.png"
+    ]
+  },
+  "css": {
+    "tokenFile": "src/index.css",
+    "tokenPrefix": "--",
+    "lightSelector": [":root", "[data-theme=\"light\"]"],
+    "darkSelector": "[data-theme=\"dark\"]",
+    "specimenLinks": [
+      "../src/index.css"
+    ],
+    "preflightPath": "",
+    "fontCssFiles": [],
+    "primaryFontLabel": "Nunito (declared, not loaded)",
+    "ignoredUndefinedVarPrefixes": []
+  },
+  "builtAppDir": "dist",
+  "measure": {
+    "viewport": { "width": 1440, "height": 900 },
+    "scenarios": [
+      {
+        "id": "home",
+        "route": "/",
+        "waitFor": ".tool-landing-header h1",
+        "targets": [
+          { "id": "hero-h1", "selector": ".tool-landing-header h1" },
+          { "id": "hero-intro", "selector": ".tool-landing-header > p:last-of-type" },
+          { "id": "hero-subtitle", "selector": ".hero-subtitle", "optional": true },
+          { "id": "tool-card-label", "selector": ".tool-card-label" },
+          { "id": "tool-card-desc", "selector": ".tool-card-desc" },
+          { "id": "latest-post-h2", "selector": ".home-latest-post h2", "optional": true },
+          { "id": "latest-post-link", "selector": ".home-latest-post-link", "optional": true },
+          { "id": "modal-title", "selector": ".modal-title", "probe": "<div class=\"modal-title\">Start a new trip?</div>" },
+          { "id": "ledger-amt", "selector": ".amt", "probe": "<span class=\"amt\">124.50</span>" },
+          { "id": "summary-grand", "selector": ".s-grand-num", "probe": "<span class=\"s-grand-num\">$1,248.00</span>" },
+          { "id": "route-stop-code", "selector": ".route-stop-code", "probe": "<span class=\"route-stop-code\">YVR</span>" },
+          { "id": "countdown-num", "selector": ".countdown-result-number", "probe": "<div class=\"countdown-result-number\">42</div>" },
+          { "id": "print-title", "selector": ".ps-title", "probe": "<h2 class=\"ps-title\">Japan Autumn</h2>" }
+        ]
+      },
+      {
+        "id": "currency",
+        "route": "/currency",
+        "waitFor": ".tool-page h1",
+        "targets": [
+          { "id": "tool-page-h1", "selector": ".tool-page h1" }
+        ]
+      }
+    ],
+    "iconSizes": [
+      { "selector": ".tool-card .stamp-inner svg", "icons": ["Calculator", "ArrowLeftRight", "Clock", "Ruler", "CloudSun", "CalendarClock"] },
+      { "selector": ".home-latest-post-archive svg", "icons": ["ArrowRight"] },
+      { "selector": ".hero-route-plane", "icons": ["Plane"] }
+    ]
+  },
+  "icons": {
+    "libraries": [
+      {
+        "id": "lucide",
+        "packageName": "lucide-react",
+        "label": "Lucide React icons",
+        "previewSize": 18,
+        "sectionId": "sec-icons-lucide",
+        "description": "Primary icon library imported across routes, modals, toolbars, and ToolStamp cards."
+      }
+    ],
+    "svgDirectories": [],
+    "inlineAutoExtractFiles": [
+      "src/components/SaveDataPanel/SaveDataPanel.tsx",
+      "src/components/NumericInput/NumericInput.tsx",
+      "src/components/ImportExportSettingsModal/CogIcon.tsx"
+    ]
+  },
+  "colours": {
+    "tokenTableId": "colour-tokens-table",
+    "contrastTableId": "contrast-table",
+    "contrastPairs": [
+      { "id": "bodyText", "label": "Primary text on page background", "lightFg": "var(--text)", "lightBg": "var(--bg)", "darkFg": "var(--text)", "darkBg": "var(--bg)", "kind": "normal" },
+      { "id": "bodyTextCard", "label": "Primary text on card paper", "lightFg": "var(--text)", "lightBg": "var(--card-paper)", "darkFg": "var(--text)", "darkBg": "var(--card-paper)", "kind": "normal" },
+      { "id": "text2Bg", "label": "Secondary text (--text-2) on --bg", "lightFg": "var(--text-2)", "lightBg": "var(--bg)", "darkFg": "var(--text-2)", "darkBg": "var(--bg)", "kind": "normal" },
+      { "id": "text2Card", "label": "Secondary text (--text-2) on --card-paper", "lightFg": "var(--text-2)", "lightBg": "var(--card-paper)", "darkFg": "var(--text-2)", "darkBg": "var(--card-paper)", "kind": "normal" },
+      { "id": "text3Bg", "label": "Tertiary text (--text-3) on --bg", "lightFg": "var(--text-3)", "lightBg": "var(--bg)", "darkFg": "var(--text-3)", "darkBg": "var(--bg)", "kind": "normal" },
+      { "id": "text3Surface", "label": "Tertiary text (--text-3) on --surface", "lightFg": "var(--text-3)", "lightBg": "var(--surface)", "darkFg": "var(--text-3)", "darkBg": "var(--surface)", "kind": "normal" },
+      { "id": "dangerBg", "label": "Danger text (--danger) on --bg", "lightFg": "var(--danger)", "lightBg": "var(--bg)", "darkFg": "var(--danger)", "darkBg": "var(--bg)", "kind": "normal" },
+      { "id": "dangerCard", "label": "Danger text (--danger) on --card-paper", "lightFg": "var(--danger)", "lightBg": "var(--card-paper)", "darkFg": "var(--danger)", "darkBg": "var(--card-paper)", "kind": "normal" },
+      { "id": "dangerFill", "label": "White text on --danger-fill button", "lightFg": "#FFFFFF", "lightBg": "var(--danger-fill)", "darkFg": "#FFFFFF", "darkBg": "var(--danger-fill)", "kind": "normal" },
+      { "id": "accentBg", "label": "Accent (--accent) on --bg", "lightFg": "var(--accent)", "lightBg": "var(--bg)", "darkFg": "var(--accent)", "darkBg": "var(--bg)", "kind": "ui" },
+      { "id": "conversionBg", "label": "Conversion text (--conversion-text) on --bg", "lightFg": "var(--conversion-text)", "lightBg": "var(--bg)", "darkFg": "var(--conversion-text)", "darkBg": "var(--bg)", "kind": "normal" },
+      { "id": "focusBg", "label": "Focus ring (--focus) on --bg", "lightFg": "var(--focus)", "lightBg": "var(--bg)", "darkFg": "var(--focus)", "darkBg": "var(--bg)", "kind": "ui" },
+      { "id": "focusCard", "label": "Focus ring (--focus) on --card-paper", "lightFg": "var(--focus)", "lightBg": "var(--card-paper)", "darkFg": "var(--focus)", "darkBg": "var(--card-paper)", "kind": "ui" },
+      { "id": "borderDecorative", "label": "Primary border (--border) on --card-paper", "lightFg": "var(--border)", "lightBg": "var(--card-paper)", "darkFg": "var(--border)", "darkBg": "var(--card-paper)", "kind": "info" }
+    ]
+  }
+}

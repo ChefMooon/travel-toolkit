@@ -19,7 +19,10 @@
     "sync:airports": "node scripts/sync-airports.mjs",
     "brand:png": "node scripts/generate-brand-pngs.mjs",
     "brand:check": "node scripts/generate-brand-pngs.mjs --check",
-    "capture:readme-screenshots": "node scripts/capture-readme-screenshots.mjs"
+    "capture:readme-screenshots": "node scripts/capture-readme-screenshots.mjs",
+    "design:build": "node tools/design-specimen/index.mjs build",
+    "design:verify": "node tools/design-specimen/index.mjs verify",
+    "design:test": "node --test tools/design-specimen/specimen.node-test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

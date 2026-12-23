@@ -1,0 +1,278 @@
+{
+  "title": "Travel Toolkit Design Specimen",
+  "lead": "Travel Toolkit's actual CSS tokens, typography roles, contrast ratios, and icons read directly from source.",
+  "checkedDate": "2026-12-22",
+  "checkedNote": "Run <code>npm run design:verify</code> to check whether this generated page matches the current source.",
+  "copyHeader": "Travel Toolkit design decisions",
+  "nav": [
+    { "href": "#decisions", "label": "Decisions" },
+    { "href": "#typography", "label": "Typography" },
+    { "href": "#colours", "label": "Colours" },
+    { "href": "#icons", "label": "Icons" }
+  ],
+  "findings": [
+    {
+      "group": "Broken",
+      "items": [
+        {
+          "when": "counts.contrastFailuresLight > 0",
+          "href": "#sec-colours-contrast",
+          "title": "{{counts.contrastFailuresLight}} light-mode contrast failures",
+          "detail": "Check the contrast table for pairs below WCAG AA thresholds."
+        },
+        {
+          "when": "counts.contrastFailuresDark > 0",
+          "href": "#sec-colours-contrast",
+          "title": "{{counts.contrastFailuresDark}} dark-mode contrast failures",
+          "detail": "Check the contrast table for pairs below WCAG AA thresholds."
+        },
+        {
+          "when": "counts.undefinedVars > 0",
+          "href": "#sec-colours-hardcoded",
+          "title": "{{counts.undefinedVars}} undefined CSS variables",
+          "detail": "{{lists.undefinedVarNames}}"
+        }
+      ]
+    },
+    {
+      "group": "Inconsistent",
+      "items": [
+        {
+          "when": "counts.inlineSvgCount > 0",
+          "href": "#sec-icons-inline",
+          "title": "{{counts.inlineSvgCount}} custom inline SVGs alongside Lucide",
+          "detail": "SaveDataPanel defines custom ImportIcon/ExportIcon SVGs and NumericInput defines chevron SVGs instead of using lucide-react."
+        }
+      ]
+    },
+    {
+      "group": "Tidy-up",
+      "items": [
+        {
+          "when": "counts.cssLiterals > 0",
+          "href": "#sec-colours-hardcoded",
+          "title": "Hard-coded colours outside tokens",
+          "detail": "{{counts.cssLiterals}} CSS literals and {{counts.tsHexes}} TS/TSX hexes bypass the semantic tokens."
+        },
+        {
+          "when": "counts.unreferencedAssets > 0",
+          "href": "#sec-icons-notes",
+          "title": "{{counts.unreferencedAssets}} unreferenced SVG assets in public/",
+          "detail": "Leftover pre-Lucide SVG files remain on disk: {{lists.unreferencedAssetNames}}"
+        }
+      ]
+    }
+  ],
+  "decisions": {
+    "heading": "Decisions",
+    "lead": "Current reflects what ships today. Proposed previews exist only on this page; app code is unchanged.",
+    "items": [
+      {
+        "key": "webfonts",
+        "title": "Load declared webfonts (Nunito, Fraunces, JetBrains Mono)",
+        "heading": "Webfont loading",
+        "meta": "index.html · docs/DESIGN.md",
+        "currentLabel": "Current · system fallback",
+        "proposedLabel": "Decision options",
+        "sampleHtml": "<div class=\"modal-title\">Start a new trip?</div>",
+        "proposedHtml": "<div class=\"tt-font-note\">Bundle @fontsource packages locally (no external network request) or update DESIGN.md to document system fonts.</div>"
+      },
+      {
+        "key": "unused-svgs",
+        "title": "Remove 5 unreferenced legacy SVGs from public/",
+        "heading": "Legacy public/*.svg assets",
+        "meta": "public/",
+        "currentLabel": "Current · kept on disk",
+        "proposedLabel": "Proposed · delete unused",
+        "sampleHtml": "<p><code>currency.svg</code>, <code>forecast.svg</code>, <code>grid.svg</code>, <code>timezone.svg</code>, <code>trip-cost.svg</code></p>",
+        "proposedHtml": "<p>Keep only referenced assets (<code>favicon.svg</code>, <code>save.svg</code>, <code>world-dots.svg</code>, <code>grain-*.svg</code>).</p>"
+      }
+    ]
+  },
+  "typography": {
+    "heading": "Typography",
+    "lead": "Computed styles measured from the built app in Edge alongside CSS token definitions.",
+    "sections": [
+      {
+        "id": "sec-display",
+        "title": "Display & Headings",
+        "rows": [
+          {
+            "role": "Landing hero title",
+            "measureId": "hero-h1",
+            "classes": [".tool-landing-header h1"],
+            "sampleHtml": "<div class=\"tool-landing-header\"><h1>Travel Toolkit</h1></div>"
+          },
+          {
+            "role": "Tool page title",
+            "measureId": "tool-page-h1",
+            "classes": [".tool-page h1"],
+            "sampleHtml": "<div class=\"tool-page\"><h1>Currency Converter</h1></div>"
+          },
+          {
+            "role": "Modal title (Fraunces italic)",
+            "measureId": "modal-title",
+            "classes": [".modal-title"],
+            "flag": "fallback",
+            "sampleHtml": "<div class=\"modal-title\">Start a new trip?</div>"
+          },
+          {
+            "role": "Countdown hero number",
+            "measureId": "countdown-num",
+            "classes": [".countdown-result-number"],
+            "flag": "fallback",
+            "sampleHtml": "<div class=\"countdown-result-number\">42</div>"
+          },
+          {
+            "role": "Print summary title",
+            "measureId": "print-title",
+            "classes": [".ps-title"],
+            "flag": "fallback",
+            "sampleHtml": "<h2 class=\"ps-title\">Japan Autumn</h2>"
+          }
+        ]
+      },
+      {
+        "id": "sec-body",
+        "title": "Body, Cards & Mono",
+        "rows": [
+          {
+            "role": "Landing intro",
+            "measureId": "hero-intro",
+            "classes": [".tool-landing-header p"],
+            "sampleHtml": "<div class=\"tool-landing-header\"><p>Everything you need to plan the trip, in one place.</p></div>"
+          },
+          {
+            "role": "Tool card label",
+            "measureId": "tool-card-label",
+            "classes": [".tool-card-label"],
+            "sampleHtml": "<span class=\"tool-card-label\">Trip Cost</span>"
+          },
+          {
+            "role": "Tool card description",
+            "measureId": "tool-card-desc",
+            "classes": [".tool-card-desc"],
+            "sampleHtml": "<span class=\"tool-card-desc\">Calculate shared and split costs across trip groups.</span>"
+          },
+          {
+            "role": "Ledger amount (JetBrains Mono)",
+            "measureId": "ledger-amt",
+            "classes": [".amt"],
+            "flag": "fallback",
+            "sampleHtml": "<span class=\"amt\">$124.50</span>"
+          },
+          {
+            "role": "Summary grand total",
+            "measureId": "summary-grand",
+            "classes": [".s-grand-num"],
+            "flag": "fallback",
+            "sampleHtml": "<span class=\"s-grand-num\">$1,248.00</span>"
+          },
+          {
+            "role": "Route stop IATA code",
+            "measureId": "route-stop-code",
+            "classes": [".route-stop-code"],
+            "flag": "fallback",
+            "sampleHtml": "<span class=\"route-stop-code\">YVR</span>"
+          }
+        ]
+      }
+    ],
+    "weights": {
+      "sectionId": "sec-weights",
+      "title": "Font weights in source",
+      "description": "Numeric font-weight declarations extracted from src/index.css and TS/TSX files."
+    }
+  },
+  "colours": {
+    "heading": "Colours",
+    "lead": "Semantic tokens read from :root, [data-theme=\"light\"], and [data-theme=\"dark\"] in src/index.css.",
+    "tokensTitle": "Semantic Tokens",
+    "contrastTitle": "Contrast Checks",
+    "hardcodedTitle": "Hard-coded & Undefined References"
+  },
+  "icons": {
+    "heading": "Icons",
+    "lead": "Lucide icons rendered from the installed package alongside auto-extracted custom inline SVGs.",
+    "inlineSectionId": "sec-icons-inline",
+    "inlineTitle": "Custom inline SVGs",
+    "inlineAutoMeta": {
+      "ImportIcon": { "name": "SaveDataPanel ImportIcon", "size": 14, "flags": ["dup"], "usage": "Custom download arrow SVG in <code>SaveDataPanel.tsx</code> (duplicates Lucide <code>Download</code>/<code>Upload</code>)." },
+      "ExportIcon": { "name": "SaveDataPanel ExportIcon", "size": 14, "flags": ["dup"], "usage": "Custom upload arrow SVG in <code>SaveDataPanel.tsx</code> (duplicates Lucide <code>Download</code>/<code>Upload</code>)." },
+      "NumericInput (1)": { "name": "NumericInput ChevronUp", "size": 12, "flags": ["dup"], "usage": "Inline chevron SVG in <code>NumericInput.tsx</code>." },
+      "NumericInput (2)": { "name": "NumericInput ChevronDown", "size": 12, "flags": ["dup"], "usage": "Inline chevron SVG in <code>NumericInput.tsx</code>." },
+      "CogIcon": { "name": "ImportExport CogIcon", "size": 16, "flags": ["dup"], "usage": "Inline gear SVG in <code>ImportExportSettingsModal/CogIcon.tsx</code> (duplicates Lucide <code>Settings</code>)." }
+    },
+    "inlineHandListed": [
+      {
+        "name": "ToolStamp postmark overlay",
+        "sourceFile": "src/components/ToolStamp/ToolStamp.tsx",
+        "viewBox": "0 0 74 34",
+        "strokeWidth": "1.6",
+        "size": 34,
+        "flags": [],
+        "usage": "Decorative postmark SVG rendered on hover/focus in <code>ToolStamp.tsx</code>.",
+        "svg": "<svg width=\"74\" height=\"34\" viewBox=\"0 0 74 34\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" aria-hidden=\"true\"><circle cx=\"14\" cy=\"17\" r=\"12.5\" /><circle cx=\"14\" cy=\"17\" r=\"8.5\" stroke-dasharray=\"1.5 2.5\" /><path d=\"M30 9q5-3.5 10 0t10 0t10 0t10 0M30 17q5-3.5 10 0t10 0t10 0t10 0M30 25q5-3.5 10 0t10 0t10 0t10 0\" /></svg>"
+      },
+      {
+        "name": "FlightLine plane glyph",
+        "sourceFile": "src/components/FlightLine/FlightLine.tsx",
+        "viewBox": "0 0 24 24",
+        "size": 16,
+        "flags": [],
+        "usage": "Inline plane path in <code>FlightLine.tsx</code> (Lucide <code>Plane</code> is also used on the landing hero).",
+        "svg": "<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z\" /></svg>"
+      },
+      {
+        "name": "FlightLine arrow glyph",
+        "sourceFile": "src/components/FlightLine/FlightLine.tsx",
+        "viewBox": "0 0 10 10",
+        "size": 10,
+        "flags": [],
+        "usage": "Inline conversion arrow path in <code>FlightLine.tsx</code>.",
+        "svg": "<svg width=\"10\" height=\"10\" viewBox=\"0 0 10 10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><path d=\"M2 1.5 L7.5 5 L2 8.5\" /></svg>"
+      }
+    ],
+    "glyphs": [],
+    "brandCards": [
+      {
+        "name": "App favicon stamp (SVG)",
+        "chips": ["34px / 24px / 16px", "SVG"],
+        "usage": "<code>public/favicon.svg</code> · Browser tab favicon.",
+        "images": [
+          { "src": "../public/favicon.svg", "width": 34, "height": 34, "alt": "Favicon at 34px" },
+          { "src": "../public/favicon.svg", "width": 24, "height": 24, "alt": "Favicon at 24px" },
+          { "src": "../public/favicon.svg", "width": 16, "height": 16, "alt": "Favicon at 16px" }
+        ]
+      },
+      {
+        "name": "Web manifest icons (any & maskable)",
+        "chips": ["192×192 / 512×512", "PNG"],
+        "usage": "<code>public/brand/icon-192.png</code>, <code>icon-512.png</code>, <code>icon-512-maskable.png</code>.",
+        "images": [
+          { "src": "../public/brand/icon-192.png", "width": 48, "height": 48, "alt": "App icon 192px" },
+          { "src": "../public/brand/icon-512.png", "width": 64, "height": 64, "alt": "App icon 512px" },
+          { "src": "../public/brand/icon-512-maskable.png", "width": 64, "height": 64, "alt": "Maskable icon 512px" }
+        ]
+      },
+      {
+        "name": "Apple touch & docs export",
+        "chips": ["180×180 / 1024×1024", "PNG"],
+        "usage": "<code>public/brand/apple-touch-icon.png</code> &amp; <code>logo-1024.png</code>.",
+        "images": [
+          { "src": "../public/brand/apple-touch-icon.png", "width": 54, "height": 54, "alt": "Apple touch icon" },
+          { "src": "../public/brand/logo-1024.png", "width": 64, "height": 64, "alt": "Logo 1024px" }
+        ]
+      },
+      {
+        "name": "Share image (og:image)",
+        "chips": ["1200×630", "PNG"],
+        "usage": "<code>public/brand/og-image.png</code>",
+        "images": [
+          { "src": "../public/brand/og-image.png", "className": "brand-og-preview", "alt": "Open Graph share image 1200x630" }
+        ]
+      }
+    ],
+    "notes": "<strong>Inline SVG copies on this page:</strong> Lucide icons are rendered directly from the installed <code>lucide-react</code> package. Static inline SVGs in <code>SaveDataPanel.tsx</code> and <code>NumericInput.tsx</code> are auto-extracted; decorative or dynamic SVGs (<code>Logo.tsx</code>, <code>SectionArt.tsx</code>, <code>AnalogClock.tsx</code>, landing hero route) are excluded from the icon count."
+  }
+}
