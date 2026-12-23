@@ -134,6 +134,10 @@ All three are self-hosted through `@fontsource` packages imported in
 JetBrains Mono 400, 600, 700 and 800 are loaded; add the import before using
 another weight or style.
 
+A global `button { font-family: inherit; }` rule in
+[index.css](../src/index.css) gives buttons the surrounding font; set another
+family on the button's own class when it needs one.
+
 Type roles:
 - Card labels and metadata: uppercase, compact tracking, 10-11px
 - Blog post card titles: Nunito, 22px, weight 800, line-height 1.3; linked

@@ -116,6 +116,11 @@ html[data-theme="dark"] body {
   color-scheme: dark;
 }
 
+/* Buttons do not inherit the font by default; component classes still set their own. */
+button {
+  font-family: inherit;
+}
+
 /* One global keyboard focus ring; components override only the offset or extras. */
 :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]):focus-visible {
   outline: 2px solid var(--focus);
