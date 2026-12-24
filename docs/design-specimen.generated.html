@@ -34,7 +34,7 @@
         --spec-text: var(--text);
         --spec-muted: var(--text-2);
         --spec-border: var(--border);
-        --spec-accent: var(--accent);
+        --spec-accent: var(--topbar-accent);
         --spec-heading: var(--text);
         --spec-hover: var(--hover-bg);
         --spec-soft-accent: var(--accent-soft);
@@ -285,12 +285,6 @@
           <div><dt>UI icons</dt><dd>66 SVGs + 0 glyphs</dd></div>
         </dl>
         <div class="specimen-findings">
-          <div class="specimen-findings-group">
-            <h2>Broken <span>1</span></h2>
-            <ul>
-              <li><a href="#sec-colours-hardcoded">2 undefined CSS variables</a><span>--bg-1, --card</span></li>
-            </ul>
-          </div>
           <div class="specimen-findings-group">
             <h2>Inconsistent <span>1</span></h2>
             <ul>
@@ -651,15 +645,10 @@
           </div>
           <div class="specimen-colour-grid">
             <div class="specimen-colour-card">
-              <h4>Undefined CSS variables (2)</h4>
-              <p>2 CSS variable references have no matching definition in configured CSS or runtime code:</p>
-              <h5>No fallback (1)</h5>
+              <h4>Undefined CSS variables (0)</h4>
+              <p>0 CSS variable references have no matching definition in configured CSS or runtime code:</p>
               <ul>
-                <li><code>--bg-1</code> (<code>src/index.css:7040</code>)</li>
-              </ul>
-              <h5>With fallback (1)</h5>
-              <ul>
-                <li><code>--card</code> (<code>src/index.css:7950</code>)</li>
+                <li>None found.</li>
               </ul>
             </div>
             <div class="specimen-colour-card">

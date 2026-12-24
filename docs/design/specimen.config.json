@@ -21,7 +21,7 @@
     "--spec-text": "var(--text)",
     "--spec-muted": "var(--text-2)",
     "--spec-border": "var(--border)",
-    "--spec-accent": "var(--accent)",
+    "--spec-accent": "var(--topbar-accent)",
     "--spec-heading": "var(--text)",
     "--spec-hover": "var(--hover-bg)",
     "--spec-soft-accent": "var(--accent-soft)",
