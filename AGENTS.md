@@ -30,6 +30,7 @@ Run neither if the entry was not saved.
 Run before finishing a change:
 
 - `npm run typecheck`
+- `npm run lint`
 - `npm test -- --run` (plain `npm test` watches)
 - `npm run i18n:check` (when touching strings or languages)
 - `npm run brand:check` (when touching icons)

@@ -23,7 +23,8 @@ const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(function Nu
     const input = localRef.current;
     if (!input || disabled || readOnly) return;
     try {
-      direction === 'up' ? input.stepUp(count) : input.stepDown(count);
+      if (direction === 'up') input.stepUp(count);
+      else input.stepDown(count);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     } catch {
       // Native stepUp/stepDown can throw for invalid step attributes.

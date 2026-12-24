@@ -17,7 +17,7 @@ For a versioned release, update the changelog first (`update-changelog` skill). 
 | Production branch | `main` |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
-| Node.js version | 22.12 or newer (`engines` in `package.json`) |
+| Node.js version | 22.18 or newer (`engines` in `package.json`) |
 
 `npm run build` runs `tsc -b`, `vite build`, then `scripts/prerender.mjs`. The prerender step writes one HTML file per route plus `sitemap.xml` and `llms.txt` into `dist/`.
 

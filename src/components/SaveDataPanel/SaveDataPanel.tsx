@@ -492,7 +492,7 @@ function SaveDataPanelDialog({
         message: t('slotClearedMessage', { slot: labelOf(slotIndex) }),
       });
     },
-    [editSaveSlot, invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
+    [invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
   );
 
   // Move/swap: no confirm, an Undo toast instead. Labels stay with their positions.
@@ -524,7 +524,7 @@ function SaveDataPanelDialog({
         action: { label: t('undo'), onAction: () => { void undoSlotWrite(handle); } },
       });
     },
-    [dispatchMode, editSaveSlot, invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
+    [dispatchMode, invalidateSaveRetry, labelOf, pushToast, showSaveFailure, t]
   );
 
   const handleLoadClick = useCallback(
@@ -565,7 +565,7 @@ function SaveDataPanelDialog({
       trip.setTripName(useSaveSlotStore.getState().slots[slotIndex]?.tripName ?? name);
       if (wasCleanAndSaved) useTripStore.getState().markClean();
     },
-    [editSaveSlot, invalidateSaveRetry, showSaveFailure, status]
+    [invalidateSaveRetry, showSaveFailure, status]
   );
 
   const handleRenameSlot = useCallback(async (slotIndex: number, label: string) => {
@@ -577,7 +577,7 @@ function SaveDataPanelDialog({
       () => useSaveSlotStore.getState().slots[slotIndex] === slotBefore
         && useSaveSlotStore.getState().labels[slotIndex] === labelBefore,
       result.reason === 'conflict' || result.reason === 'unavailable' ? result.reason : undefined);
-  }, [editSaveSlot, invalidateSaveRetry, showSaveFailure]);
+  }, [invalidateSaveRetry, showSaveFailure]);
 
   // ── Import: the button opens the file picker at once; the rate mode is chosen in the confirm step ──
   const handleImportClick = useCallback(() => {

@@ -60,9 +60,6 @@ export function buildSingleSheet(
 ): WorkBook {
   const rows: (string | number | boolean | null)[][] = [];
 
-  // Helper to track max columns for range
-  let maxCol = 0;
-
   // ── Summary region (columns A-B) ──
   rows[0] = ['Summary'];
   rows[1] = ['schema', XLSX_SCHEMA_VERSION];
@@ -108,7 +105,6 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_PARTY_COL + 3] = couple.sortOrder;
     rows[rowIdx]![SS_PARTY_COL + 4] = couple.id;
   }
-  maxCol = Math.max(maxCol, SS_PARTY_COL + 3);
 
   // ── Non-Paying Travellers region at I1 ──
   ensureRow(rows, SS_SECTION_LABEL_ROW);
@@ -128,7 +124,6 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_NPT_COL + 1] = parentName;
     rows[rowIdx]![SS_NPT_COL + 2] = npt.coupleId;
   }
-  maxCol = Math.max(maxCol, SS_NPT_COL + 1);
 
   // ── Cost ledger region at L1 ──
   ensureRow(rows, SS_SECTION_LABEL_ROW);
@@ -154,7 +149,6 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_COST_COL + 6] = cost.type ?? '';
     rows[rowIdx]![SS_COST_COL + 7] = cost.splitType === 'shared' ? '' : JSON.stringify(cost.assignedCoupleIds);
   }
-  maxCol = Math.max(maxCol, SS_COST_COL + COST_HEADERS.length - 1);
 
   // ── Cost Links region at X1 (rows align with the ledger) ──
   const stops = snapshot.stops ?? [];
@@ -171,7 +165,6 @@ export function buildSingleSheet(
       rows[rowIdx]![SS_COST_LINK_COL] = formatWhere(cost, stops);
       rows[rowIdx]![SS_COST_LINK_COL + 1] = cost.date ?? '';
     }
-    maxCol = Math.max(maxCol, SS_COST_LINK_COL + 1);
   }
 
   // ── Stops region at AA1 ──
@@ -191,7 +184,6 @@ export function buildSingleSheet(
       rows[rowIdx]![SS_STOPS_COL + 3] = stop.arriveDate ?? '';
       rows[rowIdx]![SS_STOPS_COL + 4] = stop.departDate ?? '';
     });
-    maxCol = Math.max(maxCol, SS_STOPS_COL + 4);
   }
 
   // ── Exchange Rates region at T1 ──
@@ -211,7 +203,6 @@ export function buildSingleSheet(
     rows[rowIdx]![SS_EXCHANGE_COL + 1] = rate.rateToUSD;
     rows[rowIdx]![SS_EXCHANGE_COL + 2] = rate.isOverridden ? 'yes' : 'no';
   }
-  maxCol = Math.max(maxCol, SS_EXCHANGE_COL + 2);
 
   // Convert rows → sheet
   const aoa = rows.map((row) => row ?? []);

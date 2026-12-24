@@ -1,25 +1,28 @@
 ---
 name: eslint-setup
 type: orc-plan
-status: APPROVED
+status: COMPLETED
 source_brainstorm: none
 planner: sonnet/medium
-implementer: none
-dispatch: none
+implementer: claude sonnet/medium
+dispatch: ctx_7c0412cc1420
 created: 2026-12-23
-phases: 0/4
+phases: 4/4
 size: L
 files: 26
 plan_time: n/a
 plan_usage: approx +8% session, +1% weekly
-review: none
-reviewer: n/a
-review_rounds: 0
-findings: 0
-fixed: 0
+review: fixed
+reviewer: antigravity/gemini-helium
+review_rounds: 1
+findings: 1
+fixed: 1
 dropped: 0
-fix_cats: {}
-fix_roots: {}
+fix_cats: {bug: 1}
+fix_roots: {plan: 1}
+impl_time: 19m
+impl_usage: +10% session, +2% weekly
+models: [claude/sonnet, claude/haiku]
 ---
 
 # Plan: eslint-setup
@@ -318,5 +321,39 @@ None. The lint choices are cheap to reverse.
 - Planner: sonnet, medium (native Plan subagent); revised by the coordinator to the two classic hooks rules.
 - plan_time: n/a. plan_usage: approx +8% session, +1% weekly (includes other sessions and review time). Scouts: none.
 - Approved by the owner (item 632).
+
+### 2. Implementer started (2026-12-24)
+- claude, sonnet, medium (requested by the coordinator). Dispatch ctx_2a72ef121f06, Run run_e7a7f9219c0f. Pre-start usage: claude session 1%, weekly 0%.
+- Base commit d9d9d58.
+
+### 3. Implementer report (2026-12-24)
+- cost: stage=implement harness=claude model=sonnet/medium time=17m usage=+10% session, +2% weekly
+- STATUS done; DELEGATION delegated. PHASES: P1-P3 sonnet, P4 haiku, all done. MODELS: orchestrator Sonnet 5.6 medium.
+- FILES CHANGED: the plan files, plus docs/DATA-SOURCES-AND-APIS.md (stale 22.12, not in P4 list).
+- CHECKS RUN: lint, typecheck, test (168 files, 1892 tests), build, brand:check, git diff --check all pass. i18n:check not run (no strings).
+- DEVIATIONS: DATA-SOURCES-AND-APIS.md edit; maxCol comment removed; npm moved transitive flatted 3.4.2 to 3.6.1. No existing assertions changed.
+- OPEN ISSUES: transitive deps of eslint 10.17.0 (hookified 3.3.1, hashery 3.0.6) declare node >=22.18 while the plan sets >=22.13 (EBADENGINE expected on 22.13-22.17, untested); npm reported 22 vulnerabilities (contribution of new packages unchecked); two scripts only syntax-checked and linted; manual check pending: Cloudflare Pages Node version.
+
+### 4. Review round 1 (2026-12-24)
+- cost: stage=review harness=antigravity model=gemini-helium/medium time=4m usage=+0% session, +0% weekly
+- Reviewer antigravity gemini-helium medium. VERDICT clean.
+- F1 minor bug root=plan package.json:6 (and README.md:40, docs/HOW-TO-DEPLOY.md:20, docs/DATA-SOURCES-AND-APIS.md:91) eslint 10.17.0 transitive dev deps hashery and hookified declare node >=22.18, engines says >=22.13 -> raise to >=22.18 in all four, or keep and accept the warnings. Needs an owner decision (changes the plan); asked the coordinator.
+- CHECKS: lint, typecheck, brand:check, script syntax, git diff --check pass; focused vitest 680 passed, 1 timeout in src/integration.test.tsx that passed 32/32 rerun alone. Not reviewed: build, full suite, running the two scripts, npm audit.
+
+### 5. Fix round sent (2026-12-24)
+- Owner decision (relayed by the coordinator): apply F1 by raising the Node minimum to >=22.18. This changes the approved plan, which said >=22.13 (design decision 1, P1 step 3, P4 steps 2-3, assumption 1).
+- Sent to the implementer as follow-up dispatch ctx_7c0412cc1420. Pre-fix usage: claude session 15%, weekly 2%.
+
+### 6. Fix result and final summary (2026-12-24)
+- cost: stage=fixes harness=claude model=sonnet/medium time=2m usage=+0% session, +0% weekly
+- F1 fixed: Node minimum >=22.18 in package.json, lockfile root entry, README, HOW-TO-DEPLOY, DATA-SOURCES-AND-APIS. Changed from the approved >=22.13 by owner decision. DELEGATION direct; model Sonnet 5.6. No re-review (version strings only, diff checked by the coordinator).
+- Fix checks: typecheck, build, git diff --check pass. npm run lint FAILS in this worktree only on untracked scratch scripts under docs/plans/da-cleanup-round/scratch/ (not from this run); passes with --ignore-pattern "docs/plans/**". Full suite (1892 passed) and brand:check ran before the fix round.
+- Built: ESLint 10 flat config and npm run lint, 33 findings resolved, countdown route test, docs updated (AGENTS.md, README, HOW-TO-DEPLOY, DATA-SOURCES-AND-APIS).
+- Open: eslint.config.js does not ignore docs/plans/, so other tasks' scratch scripts fail lint (suggested one-line follow-up); Cloudflare Pages Node version must be 22.18 or newer (owner check); npm reports 22 vulnerabilities (unchecked); two Playwright scripts not run. Nothing committed or pushed.
+- Cost summary (size L): plan n/a (+8% session, +1% weekly) sonnet/medium; implement sonnet/medium 17m (+10% session, +2% weekly); review antigravity gemini-helium/medium 4m (+0%); fixes sonnet/medium 2m (+0%). Total measured time 23m.
+
+### 7. Lint ignore and commit (2026-12-24)
+- Coordinator task: added 'docs/plans/**' to globalIgnores in eslint.config.js (not in the approved plan). npm run lint passes (exit 0).
+- Committed on dev: linter work and this plan file only; another run's changes in the same tree were left unstaged. Not pushed.
 
 <!-- run-log-end -->

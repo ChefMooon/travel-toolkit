@@ -84,8 +84,7 @@ export default function ToastViewport() {
       hoveredRef.current.delete(id);
       focusedRef.current.delete(id);
     }
-    // startTimer only reads refs and the stable store action.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- startTimer reads only refs and a stable action.
   }, [toasts, removeToast]);
 
   // Moving the list into another host remounts it, so pointer/focus state is stale: resume everything.
@@ -93,7 +92,7 @@ export default function ToastViewport() {
     hoveredRef.current.clear();
     focusedRef.current.clear();
     for (const id of timersRef.current.keys()) resumeTimer(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run only on host change; running every render would clear hover and focus pauses.
   }, [host]);
 
   useEffect(() => {

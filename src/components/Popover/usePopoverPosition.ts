@@ -50,6 +50,7 @@ export function usePopoverPosition<T>({ open, compute, initial, resetOnClose = f
       window.removeEventListener('resize', update); scroller.removeEventListener('scroll', update, true);
       viewport?.removeEventListener('resize', update); viewport?.removeEventListener('scroll', update);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- caller-supplied dependencies are the hook's API.
   }, [open, resetOnClose, scrollTarget, visualViewport, remeasureOnFrame, ...deps]);
 
   return position;

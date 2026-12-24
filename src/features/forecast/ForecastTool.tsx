@@ -42,6 +42,7 @@ import DatePicker from '@/components/DatePicker/DatePicker';
 import { isValidDateOnly } from '@/components/DatePicker/dateUtils';
 
 const FORECAST_GEOCODE_DEBOUNCE_MS = 500;
+const NO_SUGGESTIONS: GeoLocation[] = [];
 
 function toInputDate(date: Date): string {
   const year = date.getFullYear();
@@ -749,7 +750,7 @@ export default function ForecastTool() {
     && !geocodeQuery.isPlaceholderData
     && !geocodeQuery.isFetching
     && !geocodeQuery.isError;
-  const geocodeSuggestions = geocodeReady ? geocodeQuery.data ?? [] : [];
+  const geocodeSuggestions = geocodeReady ? geocodeQuery.data ?? NO_SUGGESTIONS : NO_SUGGESTIONS;
   const invalidDateFrom = !isValidDateOnly(dateFromDraft) || dateFromDraft < todayInput;
   const invalidDateTo = !isValidDateOnly(dateToDraft) || dateToDraft < dateFrom;
   const datesMatchDrafts = dateFromDraft === dateFrom && dateToDraft === dateTo;

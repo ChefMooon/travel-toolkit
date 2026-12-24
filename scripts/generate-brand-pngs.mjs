@@ -148,7 +148,7 @@ async function main() {
     const generated = await renderOutput(svg, output, maskableScale);
 
     if (checkOnly) {
-      let existing = null;
+      let existing;
       try {
         existing = await readFile(target);
       } catch {

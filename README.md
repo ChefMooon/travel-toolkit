@@ -37,7 +37,7 @@ Trip data, saved trips, timezone cards, converter choices, and other preferences
 
 ## Development
 
-Use Node.js 22.12 or newer and npm. From the project directory:
+Use Node.js 22.18 or newer and npm. From the project directory:
 
 ```sh
 npm ci
@@ -48,11 +48,12 @@ npm run dev
 | --- | --- |
 | `npm test -- --run` | Run the Vitest suite once (`npm test` watches) |
 | `npm run typecheck` | Type-check the project |
+| `npm run lint` | Lint the project with ESLint |
 | `npm run i18n:check` | Check translation catalogs |
 | `npm run build` | Type-check, build, and prerender production files |
 | `npm run preview` | Serve the production build locally |
 
-There is no lint script in `package.json`. The build writes route HTML, `sitemap.xml`, and `llms.txt` to `dist/`. `SITE_ORIGIN` controls canonical URLs and SEO output and defaults to `https://travel-toolkit.pages.dev`; an override must start with `http://` or `https://`. Cloudflare Pages deploys pushes to `main`; see [How to Deploy](docs/HOW-TO-DEPLOY.md) for configuration and release steps.
+The build writes route HTML, `sitemap.xml`, and `llms.txt` to `dist/`. `SITE_ORIGIN` controls canonical URLs and SEO output and defaults to `https://travel-toolkit.pages.dev`; an override must start with `http://` or `https://`. Cloudflare Pages deploys pushes to `main`; see [How to Deploy](docs/HOW-TO-DEPLOY.md) for configuration and release steps.
 
 ## Contributing
 

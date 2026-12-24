@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 /// <reference types="@testing-library/jest-dom" />
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- removing it yields 46 type errors, to be fixed separately
 // @ts-nocheck
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
@@ -396,8 +397,6 @@ describe('Phase 6: Integration & Dark Mode Testing', () => {
       useTripStore.getState().addCouple();
 
       const coupleId = useTripStore.getState().couples[0].id;
-      const originalIcon = useTripStore.getState().couples[0].iconIndex;
-      const originalColor = useTripStore.getState().couples[0].colorIndex;
 
       // Simulate modal open/cancel without changing
       // (In actual UI, this would be handled by modal component)
@@ -417,7 +416,6 @@ describe('Phase 6: Integration & Dark Mode Testing', () => {
       useTripStore.getState().addCouple();
 
       const couple = useTripStore.getState().couples[0];
-      const originalId = couple.id;
       const originalIcon = couple.iconIndex;
       const originalColor = couple.colorIndex;
 

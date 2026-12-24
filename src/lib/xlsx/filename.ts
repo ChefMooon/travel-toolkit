@@ -44,6 +44,7 @@ export function buildExportFilename(
 
 export function sanitizeFilename(raw: string): string {
   return raw
+    // eslint-disable-next-line no-control-regex -- stripping control characters from filenames is intended
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')

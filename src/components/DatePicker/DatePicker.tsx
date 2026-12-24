@@ -123,7 +123,7 @@ export default function DatePicker({ id, label, value, onChange, invalid, descri
   };
   const handleGridKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const currentDay = activeFocusDay ?? focusDay;
-    let offset = 0;
+    let offset: number;
     if (event.key === 'ArrowRight') offset = 1;
     else if (event.key === 'ArrowLeft') offset = -1;
     else if (event.key === 'ArrowDown') offset = 7;

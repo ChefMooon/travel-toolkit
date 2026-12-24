@@ -129,7 +129,8 @@ export async function activateLanguage(
   if (language === 'en') {
     if (!await changeLanguageForRequest('en', requestVersion)) return false;
     syncDocumentLocale('en', localeDirections.en);
-    source === 'user' ? useSettingsStore.getState().setLanguage('en') : useSettingsStore.getState().applyResolvedLanguage('en');
+    if (source === 'user') useSettingsStore.getState().setLanguage('en');
+    else useSettingsStore.getState().applyResolvedLanguage('en');
     return true;
   }
   const promise = (async () => {
@@ -139,7 +140,8 @@ export async function activateLanguage(
       i18n.addResourceBundle(language, 'translation', module.default, true, true);
       if (!await changeLanguageForRequest(language, requestVersion)) return false;
       syncDocumentLocale(language, localeDirections[language]);
-      source === 'user' ? useSettingsStore.getState().setLanguage(language) : useSettingsStore.getState().applyResolvedLanguage(language);
+      if (source === 'user') useSettingsStore.getState().setLanguage(language);
+      else useSettingsStore.getState().applyResolvedLanguage(language);
       return true;
     } catch (error) {
       if (requestVersion !== activationVersion) return false;

@@ -30,7 +30,7 @@ for (const [browserName, engine] of Object.entries(engines)) {
   catch (error) { results.push({ browser: browserName, unavailable: String(error.message).split('\n')[0] }); continue; }
   const browserResult = { browser: browserName, version: negativeControlMissingVersion ? '' : browser.version(), cases: [] };
   if (negativeControlBrowserClose) {
-    let injectedFailureCaught = false;
+    let injectedFailureCaught;
     try {
       try {
         const context = await browser.newContext();
@@ -77,7 +77,7 @@ for (const [browserName, engine] of Object.entries(engines)) {
       await armToastCapture(pages[0], 'another tab changed saved data');
       await edit(pages[0], store, 'Local unsaved edit');
       await waitForDurability(pages[0], true);
-      const feedback = await waitForToast(pages[0], 'another tab changed saved data');
+      const feedback = await waitForToast(pages[0]);
       const after = await pages[0].evaluate((key) => localStorage.getItem(key), store.key);
       const retainedEdit = await valueOf(pages[0], store) === 'Local unsaved edit';
       const conflict = before !== competingRaw && competingRaw === after;
@@ -145,7 +145,7 @@ async function failureCase(browser, mode, appOrigin, store) {
     await armToastCapture(page, expectedToast);
     await edit(page, store, 'Protected local edit');
     await waitForDurability(page, true);
-    const feedback = await waitForToast(page, expectedToast);
+    const feedback = await waitForToast(page);
     const rawAfter = await peer.evaluate((key) => localStorage.getItem(key), store.key);
     const retainedEdit = await valueOf(page, store) === 'Protected local edit';
     const expectedMessage = mode === 'newer-envelope'
@@ -224,7 +224,7 @@ async function attemptSaveDependentContinuation(page, store, expectedValue, nega
     const safe = slotsAfter === slotsBefore && stillOpen && failureToast;
     return { safe: safe && expectSaveBlocked, branch: 'blocked', idDetectedFailure: failureToast, legacyCountDetectedFailure: legacyCountNewToasts.some((text) => text.includes('cannot coordinate saves') || text.includes('remains available')) };
   }
-  let savedBeforeReset = false;
+  let savedBeforeReset;
   try {
     const envelope = JSON.parse(slotsAfter ?? 'null');
     savedBeforeReset = envelope?.state?.slots?.some((slot) => slot?.data?.tripName === expectedValue) === true;
@@ -260,14 +260,7 @@ async function waitForDurability(page, expectedFailure) {
   }, expectedFailure, { timeout: 10000 });
 }
 
-async function feedbackText(page) {
-  return page.evaluate(async () => {
-    const { useToastStore } = await import('/src/store/toastStore.ts');
-    return useToastStore.getState().toasts.map((toast) => `${toast.title} ${toast.message ?? ''}`.trim().toLowerCase()).filter(Boolean);
-  });
-}
-
-async function waitForToast(page, expectedText) {
+async function waitForToast(page) {
   await page.waitForFunction(() => typeof window.__tripStorageCapturedFeedback === 'string', null, { timeout: 8000 });
   const serializedToasts = await page.evaluate(() => window.__tripStorageCapturedFeedback);
   try { return JSON.parse(serializedToasts); }

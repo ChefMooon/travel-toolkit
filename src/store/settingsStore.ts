@@ -99,7 +99,7 @@ function validate(persisted: unknown, current: SettingsStore) {
     issues.push({ code: 'field-invalid', path: field, action: 'defaulted' });
     return field === 'language' ? (record.language === undefined ? browserLanguage() : 'en') as T : fallback;
   };
-  let explicit = validExplicit(record.explicit);
+  const explicit = validExplicit(record.explicit);
   if ('explicit' in record && !isRecord(record.explicit)) issues.push({ code: 'field-invalid', path: 'explicit', action: 'defaulted' });
   return { value: {
     ...current,

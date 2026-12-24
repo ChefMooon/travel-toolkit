@@ -74,7 +74,7 @@ try {
           await waitForLandmark();
         } catch (retryError) {
           const bodyText = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
-          throw new Error(`Failed to load ${CAPTURE.route} (${theme}): ${retryError.message}\nPage text: ${bodyText}`);
+          throw new Error(`Failed to load ${CAPTURE.route} (${theme}): ${retryError.message}\nPage text: ${bodyText}`, { cause: retryError });
         }
       }
       await page.getByRole('link', { name: /Trip Cost/ }).first().waitFor();

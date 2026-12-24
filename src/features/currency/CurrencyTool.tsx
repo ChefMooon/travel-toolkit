@@ -73,7 +73,7 @@ export default function CurrencyTool() {
         : prevTarget;
     if (newBase !== prevBase) setBaseCurrency(newBase);
     if (newTarget !== prevTarget) setTargetCurrency(newTarget);
-  }, [availableCurrencies, setBaseCurrency, setTargetCurrency]);
+  }, [availableCurrencies, region, setBaseCurrency, setTargetCurrency]);
 
   const amount = parseAmount(amountInput);
   const snapshotQuery = useCurrencySnapshot(baseCurrency, region);

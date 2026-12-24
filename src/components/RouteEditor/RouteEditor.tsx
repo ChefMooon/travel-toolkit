@@ -204,7 +204,7 @@ export default function RouteEditor() {
   useEffect(() => {
     if (editingId && !stops.some((stop) => stop.id === editingId)) stopEditing();
     if (deletingId && !stops.some((stop) => stop.id === deletingId)) setDeletingId(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run only when stops change; stopEditing is recreated every render.
   }, [stops]);
 
   const warnings = useMemo(() => getRouteWarnings(stops, tripStart, tripEnd), [stops, tripStart, tripEnd]);

@@ -26,6 +26,7 @@ export default function RegionSelector() {
   const translatedError = error ? t(dateDraftErrorKey(error) ?? 'dateStartInvalid') : '';
   const setDraftDirty = useDraftStore((s) => s.setDraft);
   useEffect(() => () => { setDraftDirty('trip-dates', false); setDateDraftError?.(''); }, [setDateDraftError, setDraftDirty]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the draft and error must reset only when the trip identity changes; adding the dependencies would reset them on every date edit.
   useEffect(() => { setDraft({ start: startDate, end: endDate }); setDateDraftError?.(''); setDraftDirty('trip-dates', false); }, [identityRevision, setDateDraftError, setDraftDirty]);
   useEffect(() => {
     if (!error) {

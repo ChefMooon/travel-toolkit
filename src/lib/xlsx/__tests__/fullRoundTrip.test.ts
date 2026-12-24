@@ -176,7 +176,7 @@ describe.each(['single-sheet', 'three-sheet'] as const)('%s identity validation'
   const groupRow = schema === 'single-sheet' ? 3 : 3;
   const costRow = schema === 'single-sheet' ? 4 : 3;
   const parentRow = schema === 'single-sheet' ? 3 : 8;
-  it.each(['oops', '{}', '[1]', '[\"missing\"]', '[\"c1\",\"c1\"]', '[]'])('rejects invalid subset IDs %s', async (value) => {
+  it.each(['oops', '{}', '[1]', '["missing"]', '["c1","c1"]', '[]'])('rejects invalid subset IDs %s', async (value) => {
     const wb = workbook(); cell(wb, 'assignment', costRow, value);
     await expect(importWorkbook(toFile(wb))).rejects.toMatchObject({ kind: 'invalid-identity' });
   });
